@@ -135,7 +135,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isAuthRoute = pathname.startsWith("/auth");
+  const isPublicPage = pathname === "/" || pathname.startsWith("/auth");
 
   useEffect(() => {
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
