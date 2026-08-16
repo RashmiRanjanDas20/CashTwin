@@ -1,0 +1,249 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import {
+  DATASETS,
+  normalizeAmount,
+  normalizeBoolean,
+  normalizeDate,
+  paymentDelayDays,
+  rowHasError,
+  validateRows,
+  type DatasetKey,
+  type ImportRow,
+} from "./import/datasets";
+
+type Client = SupabaseClient<any, any, any>;
+
+export type CommitResult = {
+  inserted: number;
+  updated: number;
+  rejected: Array<{ index: number; messages: string[] }>;
+};
+
+export async function ensureBusinessForUser(supabase: Client, userId: string, name?: string) {
+  const { data: membership, error: memberError } = await supabase
+    .from("business_members")
+    .select("business_id")
+    .eq("user_id", userId)
+    .limit(1)
+    .maybeSingle();
+  if (memberError) throw new Error("Could not read your workspace.");
+
+  if (membership?.business_id) {
+    const { data: business } = await supabase
+      .from("businesses")
+      .select("id, name, currency")
+      .eq("id", membership.business_id)
+      .maybeSingle();
+    if (business) return business;
+  }
+
+  const { data: created, error } = await supabase
+    .from("businesses")
+    .insert({ name: name?.trim() || "My Business", owner_id: userId })
+    .select("id, name, currency")
+    .single();
+  if (error || !created) throw new Error("Could not create your business workspace.");
+
+  const { error: memberInsertError } = await supabase
+    .from("business_members")
+    .insert({ business_id: created.id, user_id: userId, role: "admin" });
+  if (memberInsertError) throw new Error("Could not set up access to your business workspace.");
+
+  return created;
+}
+
+async function loadContext(supabase: Client, businessId: string) {
+  const [{ data: customers }, { data: invoices }] = await Promise.all([
+    supabase.from("customers").select("id, name").eq("business_id", businessId),
+    supabase.from("invoices").select("id, invoice_number").eq("business_id", businessId),
+  ]);
+  const customerByName = new Map<string, string>();
+  for (const c of customers ?? []) customerByName.set(String(c.name).toLowerCase(), c.id as string);
+  const invoiceByNumber = new Map<string, string>();
+  const invoiceCustomer = new Map<string, string>();
+  for (const i of invoices ?? []) {
+    invoiceByNumber.set(String(i.invoice_number).toLowerCase(), i.id as string);
+  }
+  return { customerByName, invoiceByNumber, invoiceCustomer };
+}
+
+export async function commitDataset(
+  supabase: Client,
+  userId: string,
+  businessId: string,
+  dataset: DatasetKey,
+  rows: ImportRow[],
+): Promise<CommitResult> {
+  const { data: membership } = await supabase
+    .from("business_members")
+    .select("business_id")
+    .eq("business_id", businessId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!membership) throw new Error("You do not have access to this business.");
+
+  const ctx = await loadContext(supabase, businessId);
+
+  const validated = validateRows(dataset, rows, {
+    knownCustomers: [...ctx.customerByName.keys()],
+    knownInvoiceNumbers:
+      dataset === "invoices" ? [...ctx.invoiceByNumber.keys()] : [...ctx.invoiceByNumber.keys()],
+  });
+
+  const rejected: CommitResult["rejected"] = [];
+  const accepted: ImportRow[] = [];
+  for (const row of validated) {
+    if (rowHasError(row)) {
+      rejected.push({
+        index: row.index,
+        messages: row.issues.filter((i) => i.level === "error").map((i) => i.message),
+      });
+    } else {
+      accepted.push(row.values);
+    }
+  }
+
+  let inserted = 0;
+  let updated = 0;
+
+  if (accepted.length > 0) {
+    if (dataset === "customers") {
+      for (const r of accepted) {
+        const payload = {
+          business_id: businessId,
+          name: (r["name"] ?? "").trim(),
+          contact_name: blank(r["contact_name"]),
+          email: blank(r["email"]),
+          phone: blank(r["phone"]),
+          payment_terms_days: normalizeAmount(r["payment_terms_days"] ?? "") ?? 30,
+          risk_tier: (r["risk_tier"] || "medium").toLowerCase(),
+        };
+        const existing = ctx.customerByName.get(payload.name.toLowerCase());
+        if (existing) {
+          const { error } = await supabase.from("customers").update(payload).eq("id", existing);
+          if (error) throw new Error("Could not update a customer record.");
+          updated++;
+        } else {
+          const { data, error } = await supabase
+            .from("customers")
+            .insert(payload)
+            .select("id")
+            .single();
+          if (error || !data) throw new Error("Could not save a customer record.");
+          ctx.customerByName.set(payload.name.toLowerCase(), data.id as string);
+          inserted++;
+        }
+      }
+    }
+
+    if (dataset === "invoices") {
+      const payloads = accepted.map((r) => ({
+        business_id: businessId,
+        customer_id: ctx.customerByName.get((r["customer"] ?? "").trim().toLowerCase()) ?? null,
+        invoice_number: (r["invoice_number"] ?? "").trim(),
+        amount: normalizeAmount(r["amount"] ?? "") ?? 0,
+        issue_date: normalizeDate(r["issue_date"] ?? ""),
+        due_date: normalizeDate(r["due_date"] ?? ""),
+        status: (r["status"] || "outstanding").toLowerCase(),
+        paid_date: (r["status"] || "").toLowerCase() === "paid" ? normalizeDate(r["expected_payment_date"] ?? "") : null,
+        description: blank(r["description"]),
+        metadata: {
+          expected_payment_date: normalizeDate(r["expected_payment_date"] ?? ""),
+          source: "csv_import",
+        },
+      }));
+      const { data, error } = await supabase.from("invoices").insert(payloads).select("id");
+      if (error) throw new Error("Could not save the invoices.");
+      inserted += data?.length ?? 0;
+    }
+
+    if (dataset === "receivables") {
+      const payloads = accepted.map((r) => ({
+        business_id: businessId,
+        customer_id: ctx.customerByName.get((r["customer"] ?? "").trim().toLowerCase()) ?? null,
+        invoice_id: ctx.invoiceByNumber.get((r["invoice_number"] ?? "").trim().toLowerCase()) ?? null,
+        amount: normalizeAmount(r["amount"] ?? "") ?? 0,
+        expected_date: normalizeDate(r["expected_date"] ?? ""),
+        status: (r["status"] || "pending").toLowerCase(),
+        notes: blank(r["notes"]),
+      }));
+      const { data, error } = await supabase.from("receivables").insert(payloads).select("id");
+      if (error) throw new Error("Could not save the receivables.");
+      inserted += data?.length ?? 0;
+    }
+
+    if (dataset === "expenses") {
+      const payloads = accepted.map((r) => ({
+        business_id: businessId,
+        name: (r["name"] ?? "").trim(),
+        amount: normalizeAmount(r["amount"] ?? "") ?? 0,
+        frequency: (r["frequency"] || "monthly").toLowerCase(),
+        category: blank(r["category"]),
+        next_due_date: normalizeDate(r["next_due_date"] ?? ""),
+        is_active: r["is_active"] ? normalizeBoolean(r["is_active"]) : true,
+        metadata: { source: "csv_import" },
+      }));
+      const { data, error } = await supabase.from("expenses").insert(payloads).select("id");
+      if (error) throw new Error("Could not save the expenses.");
+      inserted += data?.length ?? 0;
+    }
+
+    if (dataset === "payments") {
+      const payloads = accepted.map((r) => ({
+        business_id: businessId,
+        customer_id: ctx.customerByName.get((r["customer"] ?? "").trim().toLowerCase()) ?? null,
+        invoice_id: ctx.invoiceByNumber.get((r["invoice_number"] ?? "").trim().toLowerCase()) ?? null,
+        amount: normalizeAmount(r["amount"] ?? "") ?? 0,
+        payment_date: normalizeDate(r["payment_date"] ?? ""),
+        direction: (r["direction"] || "in").toLowerCase(),
+        description: blank(r["description"]),
+        metadata: {
+          expected_date: normalizeDate(r["expected_date"] ?? ""),
+          delay_days: paymentDelayDays(r),
+          source: "csv_import",
+        },
+      }));
+      const { data, error } = await supabase.from("payment_history").insert(payloads).select("id");
+      if (error) throw new Error("Could not save the payment history.");
+      inserted += data?.length ?? 0;
+    }
+  }
+
+  return { inserted, updated, rejected };
+}
+
+export async function readCounts(supabase: Client, businessId: string) {
+  const tables: Array<[DatasetKey, string]> = [
+    ["customers", "customers"],
+    ["invoices", "invoices"],
+    ["receivables", "receivables"],
+    ["expenses", "expenses"],
+    ["payments", "payment_history"],
+  ];
+  const entries = await Promise.all(
+    tables.map(async ([key, table]) => {
+      const { count } = await supabase
+        .from(table)
+        .select("id", { count: "exact", head: true })
+        .eq("business_id", businessId);
+      return [key, count ?? 0] as const;
+    }),
+  );
+  return Object.fromEntries(entries) as Record<DatasetKey, number>;
+}
+
+export async function readValidationContext(supabase: Client, businessId: string) {
+  const ctx = await loadContext(supabase, businessId);
+  return {
+    knownCustomers: [...ctx.customerByName.keys()],
+    knownInvoiceNumbers: [...ctx.invoiceByNumber.keys()],
+  };
+}
+
+export { DATASETS };
+
+function blank(value: string | undefined): string | null {
+  const v = (value ?? "").trim();
+  return v ? v : null;
+}
