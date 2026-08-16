@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -88,8 +88,6 @@ export const Route = createFileRoute("/_authenticated/financial-data")({
 });
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
-const MODE_KEY = "cashtwin.mode";
-
 type ByDataset = Record<DatasetKey, ImportRow[]>;
 
 function FinancialData() {
@@ -113,12 +111,6 @@ function FinancialData() {
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<{ inserted: number; updated: number } | null>(null);
 
-  useEffect(() => {
-    if (typeof window !== "undefined" && window.localStorage.getItem(MODE_KEY) === "demo") {
-      setDemoMode(true);
-    }
-  }, []);
-
   const workspace = useQuery({ queryKey: ["workspace"], queryFn: () => fetchWorkspace() });
 
   const demoQuery = useQuery({
@@ -132,44 +124,52 @@ function FinancialData() {
 
   const summary = useQuery({
     queryKey: ["summary", businessId],
-    queryFn: () => fetchSummary({ data: { businessId: businessId! } }),
+    queryFn: () => {
+      if (!businessId) throw new Error("Workspace not ready yet.");
+      return fetchSummary({ data: { businessId } });
+    },
     enabled: !!businessId,
   });
 
-  const counts = summary.data?.counts;
-  const totals = summary.data?.totals;
-  const batches = summary.data?.batches ?? [];
-
-  const inFileCustomers = useMemo(
-    () => (review?.customers ?? []).map((r) => (r["name"] ?? "").trim().toLowerCase()).filter(Boolean),
-    [review],
-  );
-  const inFileInvoices = useMemo(
-    () =>
-      (review?.invoices ?? [])
-        .map((r) => (r["invoice_number"] ?? "").trim().toLowerCase())
-        .filter(Boolean),
-    [review],
-  );
+  // Never render or validate against a response belonging to the workspace we just left.
+  const activeSummary = summary.data?.businessId === businessId ? summary.data : undefined;
+  const counts = activeSummary?.counts;
+  const totals = activeSummary?.totals;
+  const batches = activeSummary?.batches ?? [];
 
   const validatedByDataset = useMemo(() => {
     const out = {} as Record<DatasetKey, ReturnType<typeof validateRows>>;
-    const known = summary.data?.validation;
-    for (const key of DATASET_ORDER) {
-      const rows = review?.[key] ?? [];
-      out[key] = validateRows(key, rows, {
-        knownCustomers:
-          key === "customers"
-            ? (known?.knownCustomers ?? [])
-            : [...(known?.knownCustomers ?? []), ...inFileCustomers],
-        knownInvoiceNumbers:
-          key === "invoices"
-            ? (known?.knownInvoiceNumbers ?? [])
-            : [...(known?.knownInvoiceNumbers ?? []), ...inFileInvoices],
-      });
-    }
+    const known = activeSummary?.validation;
+    const knownCustomers = known?.knownCustomers ?? [];
+    const knownInvoiceNumbers = known?.knownInvoiceNumbers ?? [];
+
+    out.customers = validateRows("customers", review?.customers ?? [], {
+      knownCustomers,
+      knownInvoiceNumbers,
+    });
+    const importableCustomers = out.customers
+      .filter((row) => !rowHasError(row))
+      .map((row) => (row.values["name"] ?? "").trim().toLowerCase())
+      .filter(Boolean);
+
+    out.invoices = validateRows("invoices", review?.invoices ?? [], {
+      knownCustomers: [...knownCustomers, ...importableCustomers],
+      knownInvoiceNumbers,
+    });
+    const importableInvoices = out.invoices
+      .filter((row) => !rowHasError(row))
+      .map((row) => (row.values["invoice_number"] ?? "").trim().toLowerCase())
+      .filter(Boolean);
+    const relationshipContext = {
+      knownCustomers: [...knownCustomers, ...importableCustomers],
+      knownInvoiceNumbers: [...knownInvoiceNumbers, ...importableInvoices],
+    };
+
+    out.receivables = validateRows("receivables", review?.receivables ?? [], relationshipContext);
+    out.expenses = validateRows("expenses", review?.expenses ?? [], relationshipContext);
+    out.payments = validateRows("payments", review?.payments ?? [], relationshipContext);
     return out;
-  }, [review, summary.data, inFileCustomers, inFileInvoices]);
+  }, [review, activeSummary]);
 
   const stats = useMemo(() => {
     let total = 0;
@@ -301,7 +301,6 @@ function FinancialData() {
       resetReview();
       setLastResult(null);
       setDemoMode(true);
-      window.localStorage.setItem(MODE_KEY, "demo");
       queryClient.setQueryData(["demo-business"], business);
       queryClient.invalidateQueries({ queryKey: ["summary", business.id] });
       toast.success(reload ? "Demo business reloaded." : "Demo business loaded.", {
@@ -321,11 +320,16 @@ function FinancialData() {
     onError: (error: Error) => toast.error(error.message || "Could not remove that import."),
   });
 
-  function exitDemo() {
+  async function exitDemo() {
+    const realBusinessId = workspace.data?.real.id;
     setDemoMode(false);
-    window.localStorage.removeItem(MODE_KEY);
     resetReview();
     setLastResult(null);
+    await queryClient.cancelQueries({ queryKey: ["demo-business"] });
+    queryClient.removeQueries({ queryKey: ["demo-business"] });
+    if (realBusinessId) {
+      await queryClient.invalidateQueries({ queryKey: ["summary", realBusinessId] });
+    }
     toast.success("Back in your real business.");
   }
 
