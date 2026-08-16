@@ -149,7 +149,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={200}>
-        {isAuthRoute ? (
+        {isPublicPage ? (
           <Outlet />
         ) : (
           <AppShell>
