@@ -10,128 +10,167 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AskRouteImport } from './routes/ask'
-import { Route as FinancialDataRouteImport } from './routes/financial-data'
-import { Route as ForecastRouteImport } from './routes/forecast'
-import { Route as OptionsRouteImport } from './routes/options'
-import { Route as RiskRouteImport } from './routes/risk'
-import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as StressLabRouteImport } from './routes/stress-lab'
+import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
+import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AuthenticatedAskRouteImport } from './routes/_authenticated/ask'
+import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedFinancialDataRouteImport } from './routes/_authenticated/financial-data'
+import { Route as AuthenticatedForecastRouteImport } from './routes/_authenticated/forecast'
+import { Route as AuthenticatedOptionsRouteImport } from './routes/_authenticated/options'
+import { Route as AuthenticatedRiskRouteImport } from './routes/_authenticated/risk'
+import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as AuthenticatedStressLabRouteImport } from './routes/_authenticated/stress-lab'
+import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AskRoute = AskRouteImport.update({
+const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
+  id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedAskRoute = AuthenticatedAskRouteImport.update({
   id: '/ask',
   path: '/ask',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const FinancialDataRoute = FinancialDataRouteImport.update({
-  id: '/financial-data',
-  path: '/financial-data',
-  getParentRoute: () => rootRouteImport,
+const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const ForecastRoute = ForecastRouteImport.update({
+const AuthenticatedFinancialDataRoute =
+  AuthenticatedFinancialDataRouteImport.update({
+    id: '/financial-data',
+    path: '/financial-data',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedForecastRoute = AuthenticatedForecastRouteImport.update({
   id: '/forecast',
   path: '/forecast',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const OptionsRoute = OptionsRouteImport.update({
+const AuthenticatedOptionsRoute = AuthenticatedOptionsRouteImport.update({
   id: '/options',
   path: '/options',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const RiskRoute = RiskRouteImport.update({
+const AuthenticatedRiskRoute = AuthenticatedRiskRouteImport.update({
   id: '/risk',
   path: '/risk',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const SettingsRoute = SettingsRouteImport.update({
+const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const StressLabRoute = StressLabRouteImport.update({
+const AuthenticatedStressLabRoute = AuthenticatedStressLabRouteImport.update({
   id: '/stress-lab',
   path: '/stress-lab',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/callback',
+  path: '/callback',
+  getParentRoute: () => AuthRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/ask': typeof AskRoute
-  '/financial-data': typeof FinancialDataRoute
-  '/forecast': typeof ForecastRoute
-  '/options': typeof OptionsRoute
-  '/risk': typeof RiskRoute
-  '/settings': typeof SettingsRoute
-  '/stress-lab': typeof StressLabRoute
+  '/auth': typeof AuthRouteWithChildren
+  '/ask': typeof AuthenticatedAskRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
+  '/financial-data': typeof AuthenticatedFinancialDataRoute
+  '/forecast': typeof AuthenticatedForecastRoute
+  '/options': typeof AuthenticatedOptionsRoute
+  '/risk': typeof AuthenticatedRiskRoute
+  '/settings': typeof AuthenticatedSettingsRoute
+  '/stress-lab': typeof AuthenticatedStressLabRoute
+  '/auth/callback': typeof AuthCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/ask': typeof AskRoute
-  '/financial-data': typeof FinancialDataRoute
-  '/forecast': typeof ForecastRoute
-  '/options': typeof OptionsRoute
-  '/risk': typeof RiskRoute
-  '/settings': typeof SettingsRoute
-  '/stress-lab': typeof StressLabRoute
+  '/auth': typeof AuthRouteWithChildren
+  '/ask': typeof AuthenticatedAskRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
+  '/financial-data': typeof AuthenticatedFinancialDataRoute
+  '/forecast': typeof AuthenticatedForecastRoute
+  '/options': typeof AuthenticatedOptionsRoute
+  '/risk': typeof AuthenticatedRiskRoute
+  '/settings': typeof AuthenticatedSettingsRoute
+  '/stress-lab': typeof AuthenticatedStressLabRoute
+  '/auth/callback': typeof AuthCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/ask': typeof AskRoute
-  '/financial-data': typeof FinancialDataRoute
-  '/forecast': typeof ForecastRoute
-  '/options': typeof OptionsRoute
-  '/risk': typeof RiskRoute
-  '/settings': typeof SettingsRoute
-  '/stress-lab': typeof StressLabRoute
+  '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/auth': typeof AuthRouteWithChildren
+  '/_authenticated/ask': typeof AuthenticatedAskRoute
+  '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/financial-data': typeof AuthenticatedFinancialDataRoute
+  '/_authenticated/forecast': typeof AuthenticatedForecastRoute
+  '/_authenticated/options': typeof AuthenticatedOptionsRoute
+  '/_authenticated/risk': typeof AuthenticatedRiskRoute
+  '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/stress-lab': typeof AuthenticatedStressLabRoute
+  '/auth/callback': typeof AuthCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/auth'
     | '/ask'
+    | '/dashboard'
     | '/financial-data'
     | '/forecast'
     | '/options'
     | '/risk'
     | '/settings'
     | '/stress-lab'
+    | '/auth/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/auth'
     | '/ask'
+    | '/dashboard'
     | '/financial-data'
     | '/forecast'
     | '/options'
     | '/risk'
     | '/settings'
     | '/stress-lab'
+    | '/auth/callback'
   id:
     | '__root__'
     | '/'
-    | '/ask'
-    | '/financial-data'
-    | '/forecast'
-    | '/options'
-    | '/risk'
-    | '/settings'
-    | '/stress-lab'
+    | '/_authenticated'
+    | '/auth'
+    | '/_authenticated/ask'
+    | '/_authenticated/dashboard'
+    | '/_authenticated/financial-data'
+    | '/_authenticated/forecast'
+    | '/_authenticated/options'
+    | '/_authenticated/risk'
+    | '/_authenticated/settings'
+    | '/_authenticated/stress-lab'
+    | '/auth/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AskRoute: typeof AskRoute
-  FinancialDataRoute: typeof FinancialDataRoute
-  ForecastRoute: typeof ForecastRoute
-  OptionsRoute: typeof OptionsRoute
-  RiskRoute: typeof RiskRoute
-  SettingsRoute: typeof SettingsRoute
-  StressLabRoute: typeof StressLabRoute
+  AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  AuthRoute: typeof AuthRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -143,67 +182,125 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/ask': {
-      id: '/ask'
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/ask': {
+      id: '/_authenticated/ask'
       path: '/ask'
       fullPath: '/ask'
-      preLoaderRoute: typeof AskRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedAskRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/financial-data': {
-      id: '/financial-data'
+    '/_authenticated/dashboard': {
+      id: '/_authenticated/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AuthenticatedDashboardRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/financial-data': {
+      id: '/_authenticated/financial-data'
       path: '/financial-data'
       fullPath: '/financial-data'
-      preLoaderRoute: typeof FinancialDataRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedFinancialDataRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/forecast': {
-      id: '/forecast'
+    '/_authenticated/forecast': {
+      id: '/_authenticated/forecast'
       path: '/forecast'
       fullPath: '/forecast'
-      preLoaderRoute: typeof ForecastRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedForecastRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/options': {
-      id: '/options'
+    '/_authenticated/options': {
+      id: '/_authenticated/options'
       path: '/options'
       fullPath: '/options'
-      preLoaderRoute: typeof OptionsRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedOptionsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/risk': {
-      id: '/risk'
+    '/_authenticated/risk': {
+      id: '/_authenticated/risk'
       path: '/risk'
       fullPath: '/risk'
-      preLoaderRoute: typeof RiskRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedRiskRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/settings': {
-      id: '/settings'
+    '/_authenticated/settings': {
+      id: '/_authenticated/settings'
       path: '/settings'
       fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedSettingsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/stress-lab': {
-      id: '/stress-lab'
+    '/_authenticated/stress-lab': {
+      id: '/_authenticated/stress-lab'
       path: '/stress-lab'
       fullPath: '/stress-lab'
-      preLoaderRoute: typeof StressLabRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedStressLabRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof AuthRoute
     }
   }
 }
 
+interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAskRoute: typeof AuthenticatedAskRoute
+  AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedFinancialDataRoute: typeof AuthenticatedFinancialDataRoute
+  AuthenticatedForecastRoute: typeof AuthenticatedForecastRoute
+  AuthenticatedOptionsRoute: typeof AuthenticatedOptionsRoute
+  AuthenticatedRiskRoute: typeof AuthenticatedRiskRoute
+  AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedStressLabRoute: typeof AuthenticatedStressLabRoute
+}
+
+const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAskRoute: AuthenticatedAskRoute,
+  AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedFinancialDataRoute: AuthenticatedFinancialDataRoute,
+  AuthenticatedForecastRoute: AuthenticatedForecastRoute,
+  AuthenticatedOptionsRoute: AuthenticatedOptionsRoute,
+  AuthenticatedRiskRoute: AuthenticatedRiskRoute,
+  AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedStressLabRoute: AuthenticatedStressLabRoute,
+}
+
+const AuthenticatedRouteRouteWithChildren =
+  AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
+
+interface AuthRouteChildren {
+  AuthCallbackRoute: typeof AuthCallbackRoute
+}
+
+const AuthRouteChildren: AuthRouteChildren = {
+  AuthCallbackRoute: AuthCallbackRoute,
+}
+
+const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AskRoute: AskRoute,
-  FinancialDataRoute: FinancialDataRoute,
-  ForecastRoute: ForecastRoute,
-  OptionsRoute: OptionsRoute,
-  RiskRoute: RiskRoute,
-  SettingsRoute: SettingsRoute,
-  StressLabRoute: StressLabRoute,
+  AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  AuthRoute: AuthRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

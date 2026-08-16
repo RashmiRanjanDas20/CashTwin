@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Separator } from "@/components/ui/separator";
 
-export const Route = createFileRoute("/options")({
+export const Route = createFileRoute("/_authenticated/options")({
   head: () => ({
     meta: [
       { title: "Options — CashTwin" },

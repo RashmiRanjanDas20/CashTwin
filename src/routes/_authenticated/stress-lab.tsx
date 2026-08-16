@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
-export const Route = createFileRoute("/stress-lab")({
+export const Route = createFileRoute("/_authenticated/stress-lab")({
   head: () => ({
     meta: [
       { title: "Stress Lab — CashTwin" },

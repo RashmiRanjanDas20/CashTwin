@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export const Route = createFileRoute("/financial-data")({
+export const Route = createFileRoute("/_authenticated/financial-data")({
   head: () => ({
     meta: [
       { title: "Financial Data — CashTwin" },
