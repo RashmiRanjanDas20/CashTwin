@@ -58,6 +58,7 @@ export type Database = {
           gstin: string | null
           id: string
           industry: string | null
+          is_demo: boolean
           legal_name: string | null
           name: string
           owner_id: string
@@ -71,6 +72,7 @@ export type Database = {
           gstin?: string | null
           id?: string
           industry?: string | null
+          is_demo?: boolean
           legal_name?: string | null
           name: string
           owner_id: string
@@ -84,6 +86,7 @@ export type Database = {
           gstin?: string | null
           id?: string
           industry?: string | null
+          is_demo?: boolean
           legal_name?: string | null
           name?: string
           owner_id?: string
@@ -98,6 +101,7 @@ export type Database = {
           created_at: string
           email: string | null
           id: string
+          import_batch_id: string | null
           metadata: Json | null
           name: string
           payment_terms_days: number
@@ -111,6 +115,7 @@ export type Database = {
           created_at?: string
           email?: string | null
           id?: string
+          import_batch_id?: string | null
           metadata?: Json | null
           name: string
           payment_terms_days?: number
@@ -124,6 +129,7 @@ export type Database = {
           created_at?: string
           email?: string | null
           id?: string
+          import_batch_id?: string | null
           metadata?: Json | null
           name?: string
           payment_terms_days?: number
@@ -139,6 +145,13 @@ export type Database = {
             referencedRelation: "businesses"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "customers_import_batch_id_fkey"
+            columns: ["import_batch_id"]
+            isOneToOne: false
+            referencedRelation: "import_batches"
+            referencedColumns: ["id"]
+          },
         ]
       }
       expenses: {
@@ -149,6 +162,7 @@ export type Database = {
           created_at: string
           frequency: string
           id: string
+          import_batch_id: string | null
           is_active: boolean
           metadata: Json | null
           name: string
@@ -162,6 +176,7 @@ export type Database = {
           created_at?: string
           frequency?: string
           id?: string
+          import_batch_id?: string | null
           is_active?: boolean
           metadata?: Json | null
           name: string
@@ -175,6 +190,7 @@ export type Database = {
           created_at?: string
           frequency?: string
           id?: string
+          import_batch_id?: string | null
           is_active?: boolean
           metadata?: Json | null
           name?: string
@@ -187,6 +203,13 @@ export type Database = {
             columns: ["business_id"]
             isOneToOne: false
             referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expenses_import_batch_id_fkey"
+            columns: ["import_batch_id"]
+            isOneToOne: false
+            referencedRelation: "import_batches"
             referencedColumns: ["id"]
           },
         ]
@@ -250,6 +273,44 @@ export type Database = {
           },
         ]
       }
+      import_batches: {
+        Row: {
+          business_id: string
+          counts: Json
+          created_at: string
+          created_by: string | null
+          id: string
+          source_name: string
+          updated_at: string
+        }
+        Insert: {
+          business_id: string
+          counts?: Json
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          source_name: string
+          updated_at?: string
+        }
+        Update: {
+          business_id?: string
+          counts?: Json
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          source_name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "import_batches_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoices: {
         Row: {
           amount: number
@@ -259,6 +320,7 @@ export type Database = {
           description: string | null
           due_date: string
           id: string
+          import_batch_id: string | null
           invoice_number: string
           issue_date: string
           metadata: Json | null
@@ -274,6 +336,7 @@ export type Database = {
           description?: string | null
           due_date: string
           id?: string
+          import_batch_id?: string | null
           invoice_number: string
           issue_date: string
           metadata?: Json | null
@@ -289,6 +352,7 @@ export type Database = {
           description?: string | null
           due_date?: string
           id?: string
+          import_batch_id?: string | null
           invoice_number?: string
           issue_date?: string
           metadata?: Json | null
@@ -311,6 +375,13 @@ export type Database = {
             referencedRelation: "customers"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "invoices_import_batch_id_fkey"
+            columns: ["import_batch_id"]
+            isOneToOne: false
+            referencedRelation: "import_batches"
+            referencedColumns: ["id"]
+          },
         ]
       }
       payment_history: {
@@ -323,6 +394,7 @@ export type Database = {
           description: string | null
           direction: string
           id: string
+          import_batch_id: string | null
           invoice_id: string | null
           metadata: Json | null
           payment_date: string
@@ -337,6 +409,7 @@ export type Database = {
           description?: string | null
           direction?: string
           id?: string
+          import_batch_id?: string | null
           invoice_id?: string | null
           metadata?: Json | null
           payment_date: string
@@ -351,6 +424,7 @@ export type Database = {
           description?: string | null
           direction?: string
           id?: string
+          import_batch_id?: string | null
           invoice_id?: string | null
           metadata?: Json | null
           payment_date?: string
@@ -369,6 +443,13 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_history_import_batch_id_fkey"
+            columns: ["import_batch_id"]
+            isOneToOne: false
+            referencedRelation: "import_batches"
             referencedColumns: ["id"]
           },
           {
@@ -412,6 +493,7 @@ export type Database = {
           customer_id: string | null
           expected_date: string | null
           id: string
+          import_batch_id: string | null
           invoice_id: string | null
           notes: string | null
           status: string
@@ -424,6 +506,7 @@ export type Database = {
           customer_id?: string | null
           expected_date?: string | null
           id?: string
+          import_batch_id?: string | null
           invoice_id?: string | null
           notes?: string | null
           status?: string
@@ -436,6 +519,7 @@ export type Database = {
           customer_id?: string | null
           expected_date?: string | null
           id?: string
+          import_batch_id?: string | null
           invoice_id?: string | null
           notes?: string | null
           status?: string
@@ -454,6 +538,13 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receivables_import_batch_id_fkey"
+            columns: ["import_batch_id"]
+            isOneToOne: false
+            referencedRelation: "import_batches"
             referencedColumns: ["id"]
           },
           {
