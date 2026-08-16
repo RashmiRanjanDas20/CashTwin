@@ -196,7 +196,11 @@ export async function commitDataset(
         };
         const existing = ctx.customerByName.get(payload.name.toLowerCase());
         if (existing) {
-          const { error } = await supabase.from("customers").update(payload).eq("id", existing);
+          const { error } = await supabase
+            .from("customers")
+            .update(payload)
+            .eq("business_id", businessId)
+            .eq("id", existing);
           if (error) throw new Error("Could not update a customer record.");
           updated++;
         } else {
@@ -398,7 +402,7 @@ export async function readSummary(supabase: Client, businessId: string) {
     readBatches(supabase, businessId),
     readValidationContext(supabase, businessId),
   ]);
-  return { counts, totals, batches, validation };
+  return { businessId, counts, totals, batches, validation };
 }
 
 export async function readCounts(supabase: Client, businessId: string) {

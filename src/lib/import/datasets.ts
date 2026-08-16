@@ -254,7 +254,7 @@ export function validateRows(
         if (knownInvoices.has(num)) push("invoice_number", "This invoice number already exists.");
       }
       const customer = (values["customer"] ?? "").trim().toLowerCase();
-      if (customer && knownCustomers.size > 0 && !knownCustomers.has(customer)) {
+      if (customer && !knownCustomers.has(customer)) {
         push("customer", "Unknown customer — import or add this customer first.");
       }
       const issue = normalizeDate(values["issue_date"] ?? "");
@@ -267,11 +267,11 @@ export function validateRows(
 
     if (dataset === "receivables" || dataset === "payments") {
       const customer = (values["customer"] ?? "").trim().toLowerCase();
-      if (customer && knownCustomers.size > 0 && !knownCustomers.has(customer)) {
+      if (customer && !knownCustomers.has(customer)) {
         push("customer", "Unknown customer — import or add this customer first.");
       }
       const inv = (values["invoice_number"] ?? "").trim().toLowerCase();
-      if (inv && knownInvoices.size > 0 && !knownInvoices.has(inv)) {
+      if (inv && !knownInvoices.has(inv)) {
         push("invoice_number", "No invoice with this number — leave blank or fix the reference.");
       }
     }
