@@ -147,6 +147,7 @@ export async function commitDataset(
   businessId: string,
   dataset: DatasetKey,
   rows: ImportRow[],
+  batchId: string | null = null,
 ): Promise<CommitResult> {
   const { data: membership } = await supabase
     .from("business_members")
@@ -200,7 +201,7 @@ export async function commitDataset(
         } else {
           const { data, error } = await supabase
             .from("customers")
-            .insert(payload)
+            .insert({ ...payload, import_batch_id: batchId })
             .select("id")
             .single();
           if (error || !data) throw new Error("Could not save a customer record.");
@@ -213,6 +214,7 @@ export async function commitDataset(
     if (dataset === "invoices") {
       const payloads = accepted.map((r) => ({
         business_id: businessId,
+        import_batch_id: batchId,
         customer_id: ctx.customerByName.get((r["customer"] ?? "").trim().toLowerCase()) ?? null,
         invoice_number: (r["invoice_number"] ?? "").trim(),
         amount: normalizeAmount(r["amount"] ?? "") ?? 0,
@@ -234,6 +236,7 @@ export async function commitDataset(
     if (dataset === "receivables") {
       const payloads = accepted.map((r) => ({
         business_id: businessId,
+        import_batch_id: batchId,
         customer_id: ctx.customerByName.get((r["customer"] ?? "").trim().toLowerCase()) ?? null,
         invoice_id: ctx.invoiceByNumber.get((r["invoice_number"] ?? "").trim().toLowerCase()) ?? null,
         amount: normalizeAmount(r["amount"] ?? "") ?? 0,
@@ -249,6 +252,7 @@ export async function commitDataset(
     if (dataset === "expenses") {
       const payloads = accepted.map((r) => ({
         business_id: businessId,
+        import_batch_id: batchId,
         name: (r["name"] ?? "").trim(),
         amount: normalizeAmount(r["amount"] ?? "") ?? 0,
         frequency: (r["frequency"] || "monthly").toLowerCase(),
@@ -265,6 +269,7 @@ export async function commitDataset(
     if (dataset === "payments") {
       const payloads = accepted.map((r) => ({
         business_id: businessId,
+        import_batch_id: batchId,
         customer_id: ctx.customerByName.get((r["customer"] ?? "").trim().toLowerCase()) ?? null,
         invoice_id: ctx.invoiceByNumber.get((r["invoice_number"] ?? "").trim().toLowerCase()) ?? null,
         amount: normalizeAmount(r["amount"] ?? "") ?? 0,
