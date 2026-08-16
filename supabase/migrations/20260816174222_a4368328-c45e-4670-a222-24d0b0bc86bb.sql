@@ -1,0 +1,2 @@
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.businesses, public.business_members, public.customers, public.invoices, public.receivables, public.expenses, public.payment_history, public.scenarios, public.scenario_results, public.financial_options, public.profiles TO authenticated;
+GRANT ALL ON public.businesses, public.business_members, public.customers, public.invoices, public.receivables, public.expenses, public.payment_history, public.scenarios, public.scenario_results, public.financial_options, public.profiles TO service_role;
