@@ -9,6 +9,7 @@ import {
   rowHasError,
   validateRows,
   type DatasetKey,
+  DATASET_ORDER,
   type ImportRow,
 } from "./import/datasets";
 
@@ -20,28 +21,25 @@ export type CommitResult = {
   rejected: Array<{ index: number; messages: string[] }>;
 };
 
-export async function ensureBusinessForUser(supabase: Client, userId: string, name?: string) {
-  const { data: membership, error: memberError } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
-  if (memberError) throw new Error("Could not read your workspace.");
+export type BusinessRow = {
+  id: string;
+  name: string;
+  currency: string;
+  is_demo: boolean;
+};
 
-  if (membership?.business_id) {
-    const { data: business } = await supabase
-      .from("businesses")
-      .select("id, name, currency")
-      .eq("id", membership.business_id)
-      .maybeSingle();
-    if (business) return business;
-  }
+export const DEMO_BUSINESS_NAME = "CashTwin Sample Business";
 
+async function createBusiness(
+  supabase: Client,
+  userId: string,
+  name: string,
+  isDemo: boolean,
+): Promise<BusinessRow> {
   const { data: created, error } = await supabase
     .from("businesses")
-    .insert({ name: name?.trim() || "My Business", owner_id: userId })
-    .select("id, name, currency")
+    .insert({ name, owner_id: userId, is_demo: isDemo })
+    .select("id, name, currency, is_demo")
     .single();
   if (error || !created) throw new Error("Could not create your business workspace.");
 
@@ -50,8 +48,84 @@ export async function ensureBusinessForUser(supabase: Client, userId: string, na
     .insert({ business_id: created.id, user_id: userId, role: "admin" });
   if (memberInsertError) throw new Error("Could not set up access to your business workspace.");
 
-  return created;
+  return created as BusinessRow;
 }
+
+async function listMemberBusinesses(supabase: Client, userId: string): Promise<BusinessRow[]> {
+  const { data: memberships, error } = await supabase
+    .from("business_members")
+    .select("business_id")
+    .eq("user_id", userId);
+  if (error) throw new Error("Could not read your workspace.");
+  const ids = (memberships ?? []).map((m) => m.business_id as string);
+  if (ids.length === 0) return [];
+  const { data: businesses } = await supabase
+    .from("businesses")
+    .select("id, name, currency, is_demo")
+    .in("id", ids)
+    .order("created_at", { ascending: true });
+  return (businesses ?? []) as BusinessRow[];
+}
+
+/** Resolves (and creates if needed) the user's real business workspace. */
+export async function ensureBusinessForUser(
+  supabase: Client,
+  userId: string,
+  name?: string,
+): Promise<BusinessRow> {
+  const businesses = await listMemberBusinesses(supabase, userId);
+  const real = businesses.find((b) => !b.is_demo);
+  if (real) return real;
+  return createBusiness(supabase, userId, name?.trim() || "My Business", false);
+}
+
+export async function getWorkspaceBusinesses(supabase: Client, userId: string) {
+  const real = await ensureBusinessForUser(supabase, userId);
+  const businesses = await listMemberBusinesses(supabase, userId);
+  const demo = businesses.find((b) => b.is_demo) ?? null;
+  return { real, demo };
+}
+
+/** Ensures the isolated demo business exists and holds exactly the standard demo dataset. */
+export async function ensureDemoBusiness(supabase: Client, userId: string, reload: boolean) {
+  const businesses = await listMemberBusinesses(supabase, userId);
+  let demo = businesses.find((b) => b.is_demo) ?? null;
+  if (!demo) demo = await createBusiness(supabase, userId, DEMO_BUSINESS_NAME, true);
+
+  const counts = await readCounts(supabase, demo.id);
+  const isEmpty = Object.values(counts).every((n) => n === 0);
+  if (reload || isEmpty) {
+    await clearBusinessData(supabase, demo.id, true);
+    const { buildUnifiedDemo } = await import("./import/unified");
+    await commitUnified(supabase, userId, demo.id, "Standard demo dataset", buildUnifiedDemo());
+  }
+  return demo;
+}
+
+/** Deletes all financial records of a business. Guarded to demo businesses unless forced. */
+export async function clearBusinessData(supabase: Client, businessId: string, demoOnly = true) {
+  if (demoOnly) {
+    const { data: business } = await supabase
+      .from("businesses")
+      .select("id, is_demo")
+      .eq("id", businessId)
+      .maybeSingle();
+    if (!business?.is_demo) throw new Error("Only the demo business can be reset.");
+  }
+  for (const table of [
+    "payment_history",
+    "receivables",
+    "invoices",
+    "expenses",
+    "customers",
+    "import_batches",
+  ]) {
+    const { error } = await supabase.from(table).delete().eq("business_id", businessId);
+    if (error) throw new Error("Could not reset the demo business.");
+  }
+}
+
+
 
 async function loadContext(supabase: Client, businessId: string) {
   const [{ data: customers }, { data: invoices }] = await Promise.all([
@@ -74,6 +148,7 @@ export async function commitDataset(
   businessId: string,
   dataset: DatasetKey,
   rows: ImportRow[],
+  batchId: string | null = null,
 ): Promise<CommitResult> {
   const { data: membership } = await supabase
     .from("business_members")
@@ -127,7 +202,7 @@ export async function commitDataset(
         } else {
           const { data, error } = await supabase
             .from("customers")
-            .insert(payload)
+            .insert({ ...payload, import_batch_id: batchId })
             .select("id")
             .single();
           if (error || !data) throw new Error("Could not save a customer record.");
@@ -140,6 +215,7 @@ export async function commitDataset(
     if (dataset === "invoices") {
       const payloads = accepted.map((r) => ({
         business_id: businessId,
+        import_batch_id: batchId,
         customer_id: ctx.customerByName.get((r["customer"] ?? "").trim().toLowerCase()) ?? null,
         invoice_number: (r["invoice_number"] ?? "").trim(),
         amount: normalizeAmount(r["amount"] ?? "") ?? 0,
@@ -161,6 +237,7 @@ export async function commitDataset(
     if (dataset === "receivables") {
       const payloads = accepted.map((r) => ({
         business_id: businessId,
+        import_batch_id: batchId,
         customer_id: ctx.customerByName.get((r["customer"] ?? "").trim().toLowerCase()) ?? null,
         invoice_id: ctx.invoiceByNumber.get((r["invoice_number"] ?? "").trim().toLowerCase()) ?? null,
         amount: normalizeAmount(r["amount"] ?? "") ?? 0,
@@ -176,6 +253,7 @@ export async function commitDataset(
     if (dataset === "expenses") {
       const payloads = accepted.map((r) => ({
         business_id: businessId,
+        import_batch_id: batchId,
         name: (r["name"] ?? "").trim(),
         amount: normalizeAmount(r["amount"] ?? "") ?? 0,
         frequency: (r["frequency"] || "monthly").toLowerCase(),
@@ -192,6 +270,7 @@ export async function commitDataset(
     if (dataset === "payments") {
       const payloads = accepted.map((r) => ({
         business_id: businessId,
+        import_batch_id: batchId,
         customer_id: ctx.customerByName.get((r["customer"] ?? "").trim().toLowerCase()) ?? null,
         invoice_id: ctx.invoiceByNumber.get((r["invoice_number"] ?? "").trim().toLowerCase()) ?? null,
         amount: normalizeAmount(r["amount"] ?? "") ?? 0,
@@ -211,6 +290,115 @@ export async function commitDataset(
   }
 
   return { inserted, updated, rejected };
+}
+
+export type UnifiedCommitResult = {
+  batchId: string | null;
+  perDataset: Record<string, CommitResult>;
+  totalInserted: number;
+  totalUpdated: number;
+};
+
+/** Commits a unified import in dependency order under a single import batch. */
+export async function commitUnified(
+  supabase: Client,
+  userId: string,
+  businessId: string,
+  sourceName: string,
+  byDataset: Record<string, ImportRow[]>,
+): Promise<UnifiedCommitResult> {
+  const { data: membership } = await supabase
+    .from("business_members")
+    .select("business_id")
+    .eq("business_id", businessId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!membership) throw new Error("You do not have access to this business.");
+
+  const { data: batch, error: batchError } = await supabase
+    .from("import_batches")
+    .insert({ business_id: businessId, source_name: sourceName.slice(0, 200), created_by: userId })
+    .select("id")
+    .single();
+  if (batchError || !batch) throw new Error("Could not start this import.");
+  const batchId = batch.id as string;
+
+  const perDataset: Record<string, CommitResult> = {};
+  let totalInserted = 0;
+  let totalUpdated = 0;
+  const counts: Record<string, number> = {};
+
+  for (const dataset of DATASET_ORDER) {
+    const rows = byDataset[dataset] ?? [];
+    if (rows.length === 0) continue;
+    const result = await commitDataset(supabase, userId, businessId, dataset, rows, batchId);
+    perDataset[dataset] = result;
+    counts[dataset] = result.inserted + result.updated;
+    totalInserted += result.inserted;
+    totalUpdated += result.updated;
+  }
+
+  if (totalInserted + totalUpdated === 0) {
+    await supabase.from("import_batches").delete().eq("id", batchId);
+    return { batchId: null, perDataset, totalInserted, totalUpdated };
+  }
+
+  await supabase.from("import_batches").update({ counts }).eq("id", batchId);
+  return { batchId, perDataset, totalInserted, totalUpdated };
+}
+
+export async function readBatches(supabase: Client, businessId: string) {
+  const { data } = await supabase
+    .from("import_batches")
+    .select("id, source_name, counts, created_at")
+    .eq("business_id", businessId)
+    .order("created_at", { ascending: false });
+  return (data ?? []) as Array<{
+    id: string;
+    source_name: string;
+    counts: Record<string, number>;
+    created_at: string;
+  }>;
+}
+
+export async function deleteBatch(supabase: Client, businessId: string, batchId: string) {
+  // Customers imported in this batch are only removed when nothing references them.
+  await supabase
+    .from("customers")
+    .delete()
+    .eq("business_id", businessId)
+    .eq("import_batch_id", batchId);
+  const { error } = await supabase
+    .from("import_batches")
+    .delete()
+    .eq("business_id", businessId)
+    .eq("id", batchId);
+  if (error) throw new Error("Could not remove that import.");
+}
+
+export async function readTotals(supabase: Client, businessId: string) {
+  const [{ data: receivables }, { data: expenses }, { data: invoices }] = await Promise.all([
+    supabase.from("receivables").select("amount").eq("business_id", businessId),
+    supabase.from("expenses").select("amount").eq("business_id", businessId),
+    supabase.from("invoices").select("amount").eq("business_id", businessId),
+  ]);
+  const sum = (rows: Array<{ amount: number | string }> | null) =>
+    (rows ?? []).reduce((t, r) => t + Number(r.amount ?? 0), 0);
+  return {
+    receivableTotal: sum(receivables as never),
+    expenseTotal: sum(expenses as never),
+    invoiceTotal: sum(invoices as never),
+  };
+}
+
+export async function readSummary(supabase: Client, businessId: string) {
+  const [counts, totals, batches, validation] = await Promise.all([
+    readCounts(supabase, businessId),
+    readTotals(supabase, businessId),
+    readBatches(supabase, businessId),
+    readValidationContext(supabase, businessId),
+  ]);
+  return { counts, totals, batches, validation };
 }
 
 export async function readCounts(supabase: Client, businessId: string) {
