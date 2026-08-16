@@ -9,6 +9,7 @@ import {
   rowHasError,
   validateRows,
   type DatasetKey,
+  DATASET_ORDER,
   type ImportRow,
 } from "./import/datasets";
 
@@ -289,6 +290,115 @@ export async function commitDataset(
   }
 
   return { inserted, updated, rejected };
+}
+
+export type UnifiedCommitResult = {
+  batchId: string | null;
+  perDataset: Record<string, CommitResult>;
+  totalInserted: number;
+  totalUpdated: number;
+};
+
+/** Commits a unified import in dependency order under a single import batch. */
+export async function commitUnified(
+  supabase: Client,
+  userId: string,
+  businessId: string,
+  sourceName: string,
+  byDataset: Record<string, ImportRow[]>,
+): Promise<UnifiedCommitResult> {
+  const { data: membership } = await supabase
+    .from("business_members")
+    .select("business_id")
+    .eq("business_id", businessId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!membership) throw new Error("You do not have access to this business.");
+
+  const { data: batch, error: batchError } = await supabase
+    .from("import_batches")
+    .insert({ business_id: businessId, source_name: sourceName.slice(0, 200), created_by: userId })
+    .select("id")
+    .single();
+  if (batchError || !batch) throw new Error("Could not start this import.");
+  const batchId = batch.id as string;
+
+  const perDataset: Record<string, CommitResult> = {};
+  let totalInserted = 0;
+  let totalUpdated = 0;
+  const counts: Record<string, number> = {};
+
+  for (const dataset of DATASET_ORDER) {
+    const rows = byDataset[dataset] ?? [];
+    if (rows.length === 0) continue;
+    const result = await commitDataset(supabase, userId, businessId, dataset, rows, batchId);
+    perDataset[dataset] = result;
+    counts[dataset] = result.inserted + result.updated;
+    totalInserted += result.inserted;
+    totalUpdated += result.updated;
+  }
+
+  if (totalInserted + totalUpdated === 0) {
+    await supabase.from("import_batches").delete().eq("id", batchId);
+    return { batchId: null, perDataset, totalInserted, totalUpdated };
+  }
+
+  await supabase.from("import_batches").update({ counts }).eq("id", batchId);
+  return { batchId, perDataset, totalInserted, totalUpdated };
+}
+
+export async function readBatches(supabase: Client, businessId: string) {
+  const { data } = await supabase
+    .from("import_batches")
+    .select("id, source_name, counts, created_at")
+    .eq("business_id", businessId)
+    .order("created_at", { ascending: false });
+  return (data ?? []) as Array<{
+    id: string;
+    source_name: string;
+    counts: Record<string, number>;
+    created_at: string;
+  }>;
+}
+
+export async function deleteBatch(supabase: Client, businessId: string, batchId: string) {
+  // Customers imported in this batch are only removed when nothing references them.
+  await supabase
+    .from("customers")
+    .delete()
+    .eq("business_id", businessId)
+    .eq("import_batch_id", batchId);
+  const { error } = await supabase
+    .from("import_batches")
+    .delete()
+    .eq("business_id", businessId)
+    .eq("id", batchId);
+  if (error) throw new Error("Could not remove that import.");
+}
+
+export async function readTotals(supabase: Client, businessId: string) {
+  const [{ data: receivables }, { data: expenses }, { data: invoices }] = await Promise.all([
+    supabase.from("receivables").select("amount").eq("business_id", businessId),
+    supabase.from("expenses").select("amount").eq("business_id", businessId),
+    supabase.from("invoices").select("amount").eq("business_id", businessId),
+  ]);
+  const sum = (rows: Array<{ amount: number | string }> | null) =>
+    (rows ?? []).reduce((t, r) => t + Number(r.amount ?? 0), 0);
+  return {
+    receivableTotal: sum(receivables as never),
+    expenseTotal: sum(expenses as never),
+    invoiceTotal: sum(invoices as never),
+  };
+}
+
+export async function readSummary(supabase: Client, businessId: string) {
+  const [counts, totals, batches, validation] = await Promise.all([
+    readCounts(supabase, businessId),
+    readTotals(supabase, businessId),
+    readBatches(supabase, businessId),
+    readValidationContext(supabase, businessId),
+  ]);
+  return { counts, totals, batches, validation };
 }
 
 export async function readCounts(supabase: Client, businessId: string) {
