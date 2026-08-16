@@ -7,7 +7,7 @@ import { StatCard } from "@/components/common/StatCard";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-export const Route = createFileRoute("/forecast")({
+export const Route = createFileRoute("/_authenticated/forecast")({
   head: () => ({
     meta: [
       { title: "Forecast — CashTwin" },
