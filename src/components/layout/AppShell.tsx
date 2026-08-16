@@ -162,13 +162,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <BrandMark />
               </div>
               <p className="hidden min-w-0 truncate text-sm text-muted-foreground lg:block">
-                Demo business · Consent-based data
+                Business workspace · Consent-based data
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <ThemeToggle />
               <Button size="sm" className="hidden sm:inline-flex" asChild>
-                <Link to="/financial-data">Load Demo Business</Link>
+                <Link to="/financial-data">Financial Data</Link>
               </Button>
               <UserMenu />
             </div>

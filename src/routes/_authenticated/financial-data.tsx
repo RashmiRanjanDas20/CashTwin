@@ -137,36 +137,39 @@ function FinancialData() {
   const totals = activeSummary?.totals;
   const batches = activeSummary?.batches ?? [];
 
-  const inFileCustomers = useMemo(
-    () => (review?.customers ?? []).map((r) => (r["name"] ?? "").trim().toLowerCase()).filter(Boolean),
-    [review],
-  );
-  const inFileInvoices = useMemo(
-    () =>
-      (review?.invoices ?? [])
-        .map((r) => (r["invoice_number"] ?? "").trim().toLowerCase())
-        .filter(Boolean),
-    [review],
-  );
-
   const validatedByDataset = useMemo(() => {
     const out = {} as Record<DatasetKey, ReturnType<typeof validateRows>>;
     const known = activeSummary?.validation;
-    for (const key of DATASET_ORDER) {
-      const rows = review?.[key] ?? [];
-      out[key] = validateRows(key, rows, {
-        knownCustomers:
-          key === "customers"
-            ? (known?.knownCustomers ?? [])
-            : [...(known?.knownCustomers ?? []), ...inFileCustomers],
-        knownInvoiceNumbers:
-          key === "invoices"
-            ? (known?.knownInvoiceNumbers ?? [])
-            : [...(known?.knownInvoiceNumbers ?? []), ...inFileInvoices],
-      });
-    }
+    const knownCustomers = known?.knownCustomers ?? [];
+    const knownInvoiceNumbers = known?.knownInvoiceNumbers ?? [];
+
+    out.customers = validateRows("customers", review?.customers ?? [], {
+      knownCustomers,
+      knownInvoiceNumbers,
+    });
+    const importableCustomers = out.customers
+      .filter((row) => !rowHasError(row))
+      .map((row) => (row.values["name"] ?? "").trim().toLowerCase())
+      .filter(Boolean);
+
+    out.invoices = validateRows("invoices", review?.invoices ?? [], {
+      knownCustomers: [...knownCustomers, ...importableCustomers],
+      knownInvoiceNumbers,
+    });
+    const importableInvoices = out.invoices
+      .filter((row) => !rowHasError(row))
+      .map((row) => (row.values["invoice_number"] ?? "").trim().toLowerCase())
+      .filter(Boolean);
+    const relationshipContext = {
+      knownCustomers: [...knownCustomers, ...importableCustomers],
+      knownInvoiceNumbers: [...knownInvoiceNumbers, ...importableInvoices],
+    };
+
+    out.receivables = validateRows("receivables", review?.receivables ?? [], relationshipContext);
+    out.expenses = validateRows("expenses", review?.expenses ?? [], relationshipContext);
+    out.payments = validateRows("payments", review?.payments ?? [], relationshipContext);
     return out;
-  }, [review, activeSummary, inFileCustomers, inFileInvoices]);
+  }, [review, activeSummary]);
 
   const stats = useMemo(() => {
     let total = 0;
