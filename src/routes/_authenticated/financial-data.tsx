@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -12,6 +12,9 @@ import {
   Download,
   ShieldCheck,
   Loader2,
+  FlaskConical,
+  RotateCcw,
+  LogOut,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -39,7 +42,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { parseCsv, normalizeHeader, toCsv } from "@/lib/import/csv";
+import { parseCsv, toCsv } from "@/lib/import/csv";
 import {
   DATASETS,
   DATASET_ORDER,
@@ -49,8 +52,19 @@ import {
   type DatasetKey,
   type ImportRow,
 } from "@/lib/import/datasets";
-import { buildDemoRows } from "@/lib/import/demo";
-import { commitImport, getWorkspace } from "@/lib/import.functions";
+import {
+  UNIFIED_COLUMNS,
+  buildTemplateCsvRows,
+  emptyByDataset,
+  parseUnified,
+} from "@/lib/import/unified";
+import {
+  commitImport,
+  enterDemoBusiness,
+  getSummary,
+  getWorkspace,
+  removeImportBatch,
+} from "@/lib/import.functions";
 
 export const Route = createFileRoute("/_authenticated/financial-data")({
   head: () => ({
@@ -59,65 +73,146 @@ export const Route = createFileRoute("/_authenticated/financial-data")({
       {
         name: "description",
         content:
-          "Import, review and correct invoices, receivables, expenses and payment history before they feed the CashTwin digital twin.",
+          "Import one unified CSV of invoices, receivables, expenses and payment history, then review, correct and confirm it before it becomes trusted CashTwin data.",
       },
       { property: "og:title", content: "Financial Data — CashTwin" },
       {
         property: "og:description",
         content: "Import, review and correct your financial records with full consent and control.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: FinancialData,
 });
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const MODE_KEY = "cashtwin.mode";
+
+type ByDataset = Record<DatasetKey, ImportRow[]>;
 
 function FinancialData() {
   const queryClient = useQueryClient();
   const fetchWorkspace = useServerFn(getWorkspace);
+  const fetchSummary = useServerFn(getSummary);
   const commit = useServerFn(commitImport);
+  const enterDemo = useServerFn(enterDemoBusiness);
+  const removeBatch = useServerFn(removeImportBatch);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [dataset, setDataset] = useState<DatasetKey>("customers");
-  const [rows, setRows] = useState<ImportRow[]>([]);
-  const [sourceName, setSourceName] = useState<string | null>(null);
+  const [demoMode, setDemoMode] = useState(false);
+  const [review, setReview] = useState<ByDataset | null>(null);
+  const [activeTab, setActiveTab] = useState<DatasetKey>("customers");
+  const [sourceName, setSourceName] = useState<string>("");
+  const [skipped, setSkipped] = useState<Array<{ line: number; reason: string }>>([]);
   const [dragging, setDragging] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [consent, setConsent] = useState(false);
   const [showOnlyIssues, setShowOnlyIssues] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [lastResult, setLastResult] = useState<{ inserted: number; updated: number } | null>(null);
 
-  const workspace = useQuery({
-    queryKey: ["workspace"],
-    queryFn: () => fetchWorkspace(),
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.localStorage.getItem(MODE_KEY) === "demo") {
+      setDemoMode(true);
+    }
+  }, []);
+
+  const workspace = useQuery({ queryKey: ["workspace"], queryFn: () => fetchWorkspace() });
+
+  const demoQuery = useQuery({
+    queryKey: ["demo-business"],
+    queryFn: () => enterDemo({ data: { reload: false } }),
+    enabled: demoMode,
   });
 
-  const spec = DATASETS[dataset];
+  const activeBusiness = demoMode ? (demoQuery.data ?? null) : (workspace.data?.real ?? null);
+  const businessId = activeBusiness?.id ?? null;
 
-  const validated = useMemo(
+  const summary = useQuery({
+    queryKey: ["summary", businessId],
+    queryFn: () => fetchSummary({ data: { businessId: businessId! } }),
+    enabled: !!businessId,
+  });
+
+  const counts = summary.data?.counts;
+  const totals = summary.data?.totals;
+  const batches = summary.data?.batches ?? [];
+
+  const inFileCustomers = useMemo(
+    () => (review?.customers ?? []).map((r) => (r["name"] ?? "").trim().toLowerCase()).filter(Boolean),
+    [review],
+  );
+  const inFileInvoices = useMemo(
     () =>
-      validateRows(dataset, rows, {
-        knownCustomers: workspace.data?.validation.knownCustomers ?? [],
-        knownInvoiceNumbers: workspace.data?.validation.knownInvoiceNumbers ?? [],
-      }),
-    [dataset, rows, workspace.data],
+      (review?.invoices ?? [])
+        .map((r) => (r["invoice_number"] ?? "").trim().toLowerCase())
+        .filter(Boolean),
+    [review],
   );
 
-  const errorCount = validated.filter(rowHasError).length;
-  const warningCount = validated.filter(
-    (r) => !rowHasError(r) && r.issues.some((i) => i.level === "warning"),
-  ).length;
-  const validCount = validated.length - errorCount;
+  const validatedByDataset = useMemo(() => {
+    const out = {} as Record<DatasetKey, ReturnType<typeof validateRows>>;
+    const known = summary.data?.validation;
+    for (const key of DATASET_ORDER) {
+      const rows = review?.[key] ?? [];
+      out[key] = validateRows(key, rows, {
+        knownCustomers:
+          key === "customers"
+            ? (known?.knownCustomers ?? [])
+            : [...(known?.knownCustomers ?? []), ...inFileCustomers],
+        knownInvoiceNumbers:
+          key === "invoices"
+            ? (known?.knownInvoiceNumbers ?? [])
+            : [...(known?.knownInvoiceNumbers ?? []), ...inFileInvoices],
+      });
+    }
+    return out;
+  }, [review, summary.data, inFileCustomers, inFileInvoices]);
 
-  const visibleRows = showOnlyIssues
-    ? validated.filter((r) => r.issues.length > 0)
-    : validated;
+  const stats = useMemo(() => {
+    let total = 0;
+    let errors = 0;
+    let warnings = 0;
+    for (const key of DATASET_ORDER) {
+      for (const row of validatedByDataset[key] ?? []) {
+        total++;
+        if (rowHasError(row)) errors++;
+        else if (row.issues.some((i) => i.level === "warning")) warnings++;
+      }
+    }
+    return { total, errors, warnings, valid: total - errors };
+  }, [validatedByDataset]);
 
   function resetReview() {
-    setRows([]);
-    setSourceName(null);
+    setReview(null);
+    setSourceName("");
+    setSkipped([]);
     setConsent(false);
     setShowOnlyIssues(false);
+  }
+
+  function loadTable(headers: string[], rows: string[][], name: string) {
+    const parsed = parseUnified(headers, rows);
+    if (!parsed.hasTypeColumn) {
+      toast.error("This CSV has no record_type column.", {
+        description: "Download the CashTwin template — it uses one file for all record types.",
+      });
+      return;
+    }
+    const totalRows = DATASET_ORDER.reduce((t, k) => t + parsed.byDataset[k].length, 0);
+    if (totalRows === 0) {
+      toast.error("No recognisable records found in that file.");
+      return;
+    }
+    setReview(parsed.byDataset);
+    setSkipped(parsed.skipped);
+    setSourceName(name);
+    setConsent(false);
+    setLastResult(null);
+    setActiveTab(DATASET_ORDER.find((k) => parsed.byDataset[k].length > 0) ?? "customers");
+    toast.success(`Parsed ${totalRows} records from ${name}.`);
   }
 
   function loadFile(file: File) {
@@ -138,17 +233,7 @@ function FinancialData() {
           toast.error("No records found — the file looks empty or malformed.");
           return;
         }
-        const mapped = mapRows(dataset, table.headers, table.rows);
-        if (mapped.matched === 0) {
-          toast.error(
-            `None of the columns matched ${spec.label}. Download the template to see expected headers.`,
-          );
-          return;
-        }
-        setRows(mapped.rows);
-        setSourceName(file.name);
-        setConsent(false);
-        toast.success(`Parsed ${mapped.rows.length} rows from ${file.name}.`);
+        loadTable(table.headers, table.rows, file.name);
       } catch {
         toast.error("That CSV could not be parsed.");
       }
@@ -156,122 +241,171 @@ function FinancialData() {
     reader.readAsText(file);
   }
 
-  function loadDemo() {
-    setRows(buildDemoRows(dataset));
-    setSourceName(`Demo ${spec.label.toLowerCase()} (sample data)`);
-    setConsent(false);
-    toast.success(`Loaded sample ${spec.label.toLowerCase()} into review.`);
-  }
-
   function downloadTemplate() {
-    const headers = spec.fields.map((f) => f.key);
-    const sample = buildDemoRows(dataset).slice(0, 3).map((r) => headers.map((h) => r[h] ?? ""));
-    const blob = new Blob([toCsv(headers, sample)], { type: "text/csv" });
+    const csv = toCsv([...UNIFIED_COLUMNS], buildTemplateCsvRows());
+    const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `cashtwin-${dataset}-template.csv`;
+    a.download = "cashtwin-financial-data-template.csv";
     a.click();
     URL.revokeObjectURL(url);
   }
 
   const commitMutation = useMutation({
     mutationFn: async () => {
-      const businessId = workspace.data?.business.id;
       if (!businessId) throw new Error("Workspace not ready yet.");
-      const payload = validated.filter((r) => !rowHasError(r)).map((r) => r.values);
-      return commit({ data: { businessId, dataset, rows: payload } });
+      const payload = emptyByDataset();
+      for (const key of DATASET_ORDER) {
+        payload[key] = (validatedByDataset[key] ?? [])
+          .filter((r) => !rowHasError(r))
+          .map((r) => r.values);
+      }
+      return commit({
+        data: { businessId, sourceName: sourceName || "Manual import", rows: payload },
+      });
     },
     onSuccess: (result) => {
       setConfirmOpen(false);
-      const kept = validated.filter(rowHasError);
-      setRows(kept.map((r) => r.values));
-      setConsent(false);
-      queryClient.invalidateQueries({ queryKey: ["workspace"] });
+      const remaining = emptyByDataset();
+      let remainingCount = 0;
+      for (const key of DATASET_ORDER) {
+        const bad = (validatedByDataset[key] ?? []).filter(rowHasError).map((r) => r.values);
+        remaining[key] = bad;
+        remainingCount += bad.length;
+      }
+      setLastResult({ inserted: result.totalInserted, updated: result.totalUpdated });
+      if (remainingCount > 0) {
+        setReview(remaining);
+        setConsent(false);
+      } else {
+        resetReview();
+      }
+      queryClient.invalidateQueries({ queryKey: ["summary", businessId] });
       toast.success(
-        `Confirmed ${result.inserted} new and ${result.updated} updated ${spec.label.toLowerCase()} record(s).`,
+        `Confirmed ${result.totalInserted} new and ${result.totalUpdated} updated record(s).`,
         {
-          description: kept.length
-            ? `${kept.length} row(s) still need corrections and were kept in review.`
+          description: remainingCount
+            ? `${remainingCount} row(s) still need corrections and were kept in review.`
             : "These records are now trusted CashTwin financial data.",
         },
       );
     },
-    onError: (error: Error) => {
-      toast.error(error.message || "We couldn't confirm this import. Please try again.");
-    },
+    onError: (error: Error) =>
+      toast.error(error.message || "We couldn't confirm this import. Please try again."),
   });
 
-  const importAllDemo = useMutation({
-    mutationFn: async () => {
-      const businessId = workspace.data?.business.id;
-      if (!businessId) throw new Error("Workspace not ready yet.");
-      let total = 0;
-      for (const key of DATASET_ORDER) {
-        const result = await commit({
-          data: { businessId, dataset: key, rows: buildDemoRows(key) },
-        });
-        total += result.inserted + result.updated;
-      }
-      return total;
-    },
-    onSuccess: (total) => {
+  const demoMutation = useMutation({
+    mutationFn: (reload: boolean) => enterDemo({ data: { reload } }),
+    onSuccess: (business, reload) => {
       resetReview();
-      queryClient.invalidateQueries({ queryKey: ["workspace"] });
-      toast.success(`Demo business loaded — ${total} records confirmed.`, {
-        description: "Illustrative sample data, not a real company.",
+      setLastResult(null);
+      setDemoMode(true);
+      window.localStorage.setItem(MODE_KEY, "demo");
+      queryClient.setQueryData(["demo-business"], business);
+      queryClient.invalidateQueries({ queryKey: ["summary", business.id] });
+      toast.success(reload ? "Demo business reloaded." : "Demo business loaded.", {
+        description: "Sample data lives in its own workspace — your real data is untouched.",
       });
     },
-    onError: (error: Error) => toast.error(error.message || "Demo import failed."),
+    onError: (error: Error) => toast.error(error.message || "Could not load the demo business."),
   });
 
-  const counts = workspace.data?.counts;
-  const busy = commitMutation.isPending || importAllDemo.isPending;
+  const deleteMutation = useMutation({
+    mutationFn: (batchId: string) => removeBatch({ data: { businessId: businessId!, batchId } }),
+    onSuccess: () => {
+      setPendingDelete(null);
+      queryClient.invalidateQueries({ queryKey: ["summary", businessId] });
+      toast.success("Import removed.");
+    },
+    onError: (error: Error) => toast.error(error.message || "Could not remove that import."),
+  });
+
+  function exitDemo() {
+    setDemoMode(false);
+    window.localStorage.removeItem(MODE_KEY);
+    resetReview();
+    setLastResult(null);
+    toast.success("Back in your real business.");
+  }
+
+  const busy = commitMutation.isPending || demoMutation.isPending;
+  const spec = DATASETS[activeTab];
+  const activeRows = validatedByDataset[activeTab] ?? [];
+  const visibleRows = showOnlyIssues ? activeRows.filter((r) => r.issues.length > 0) : activeRows;
 
   return (
     <>
       <PageHeader
         title="Financial Data"
-        description="Import → parse → validate → review → correct → confirm. Nothing becomes trusted CashTwin data until you approve it."
+        description="One CSV in: parse → validate → review → correct → confirm. Nothing becomes trusted CashTwin data until you approve it."
         actions={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => importAllDemo.mutate()}
-            disabled={busy || !workspace.data}
-          >
-            {importAllDemo.isPending ? (
-              <Loader2 className="mr-1.5 size-4 animate-spin" />
-            ) : (
-              <Sparkles className="mr-1.5 size-4" />
-            )}
-            Load demo business
-          </Button>
+          demoMode ? (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => demoMutation.mutate(true)}
+                disabled={busy}
+              >
+                {demoMutation.isPending ? (
+                  <Loader2 className="mr-1.5 size-4 animate-spin" />
+                ) : (
+                  <RotateCcw className="mr-1.5 size-4" />
+                )}
+                Reload demo
+              </Button>
+              <Button size="sm" variant="ghost" onClick={exitDemo} disabled={busy}>
+                <LogOut className="mr-1.5 size-4" /> Exit demo
+              </Button>
+            </div>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => demoMutation.mutate(false)}
+              disabled={busy || !workspace.data}
+            >
+              {demoMutation.isPending ? (
+                <Loader2 className="mr-1.5 size-4 animate-spin" />
+              ) : (
+                <Sparkles className="mr-1.5 size-4" />
+              )}
+              Load demo business
+            </Button>
+          )
         }
       />
 
+      {demoMode ? (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          <FlaskConical className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
+          <span className="font-medium">Demo mode — sample business</span>
+          <span className="text-muted-foreground">
+            Illustrative data in a separate workspace. Your real business data is unchanged.
+          </span>
+        </div>
+      ) : null}
+
       <div className="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {DATASET_ORDER.map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => {
-              setDataset(key);
-              resetReview();
-            }}
-            className={cn(
-              "rounded-xl border p-3 text-left transition-colors",
-              dataset === key ? "border-primary bg-accent/40" : "hover:bg-accent/30",
-            )}
-          >
+          <div key={key} className="rounded-xl border p-3">
             <span className="block text-xs font-medium text-muted-foreground">
               {DATASETS[key].label}
             </span>
             <span className="mt-1 block font-mono text-xl font-semibold tabular-nums">
               {counts ? counts[key] : "—"}
             </span>
-            <span className="text-[0.6875rem] text-muted-foreground">confirmed records</span>
-          </button>
+            <span className="text-[0.6875rem] text-muted-foreground">
+              {key === "receivables" && totals
+                ? `₹${formatInr(totals.receivableTotal)} expected`
+                : key === "expenses" && totals
+                  ? `₹${formatInr(totals.expenseTotal)} total`
+                  : key === "invoices" && totals
+                    ? `₹${formatInr(totals.invoiceTotal)} invoiced`
+                    : "confirmed records"}
+            </span>
+          </div>
         ))}
       </div>
 
@@ -279,33 +413,21 @@ function FinancialData() {
         <CardHeader className="gap-2">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <CardTitle className="text-base">Import {spec.label}</CardTitle>
-              <CardDescription className="mt-1">{spec.description}</CardDescription>
+              <CardTitle className="text-base">Unified CSV import</CardTitle>
+              <CardDescription className="mt-1">
+                One template covers customers, invoices, receivables, expenses and payment history.
+                The <code className="font-mono text-xs">record_type</code> column decides where each
+                row belongs.
+              </CardDescription>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="ghost" onClick={downloadTemplate}>
-                <Download className="mr-1.5 size-4" /> Template
-              </Button>
-              <Button size="sm" variant="secondary" onClick={loadDemo} disabled={busy}>
-                <Sparkles className="mr-1.5 size-4" /> Sample data
-              </Button>
-            </div>
-          </div>
-          <div className="overflow-x-auto pb-1">
-            <Tabs value={dataset} onValueChange={(v) => { setDataset(v as DatasetKey); resetReview(); }}>
-              <TabsList aria-label="Record type">
-                {DATASET_ORDER.map((key) => (
-                  <TabsTrigger key={key} value={key}>
-                    {DATASETS[key].label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+            <Button size="sm" variant="secondary" onClick={downloadTemplate}>
+              <Download className="mr-1.5 size-4" /> CashTwin CSV template
+            </Button>
           </div>
         </CardHeader>
 
         <CardContent>
-          {rows.length === 0 ? (
+          {!review ? (
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -323,20 +445,24 @@ function FinancialData() {
                 dragging ? "border-primary bg-accent/40" : "bg-muted/20",
               )}
             >
+              {lastResult ? (
+                <div className="mb-4 flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm">
+                  <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                  <span>
+                    Import confirmed — {lastResult.inserted} new, {lastResult.updated} updated. Your
+                    data summary above is up to date.
+                  </span>
+                </div>
+              ) : null}
               <FileSpreadsheet className="size-8 text-muted-foreground" aria-hidden />
-              <p className="mt-3 text-sm font-medium">
-                Drop a {spec.label.toLowerCase()} CSV here
-              </p>
+              <p className="mt-3 text-sm font-medium">Drop your CashTwin CSV here</p>
               <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                CSV only, up to 2 MB. Headers are matched automatically — download the template if
-                you're unsure of the columns.
+                CSV only, up to 2 MB. Headers are matched deterministically — download the template
+                if you're unsure of the columns.
               </p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 <Button size="sm" onClick={() => fileInputRef.current?.click()}>
                   <Upload className="mr-1.5 size-4" /> Choose CSV
-                </Button>
-                <Button size="sm" variant="outline" onClick={loadDemo}>
-                  Use sample data
                 </Button>
               </div>
               <input
@@ -355,25 +481,20 @@ function FinancialData() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 p-3">
                 <span className="truncate text-sm font-medium">{sourceName}</span>
-                <Badge variant="secondary">{validated.length} rows</Badge>
+                <Badge variant="secondary">{stats.total} rows</Badge>
                 <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                  {validCount} ready
+                  {stats.valid} ready
                 </Badge>
-                {errorCount > 0 ? (
-                  <Badge variant="destructive">{errorCount} need fixing</Badge>
+                {stats.errors > 0 ? (
+                  <Badge variant="destructive">{stats.errors} need fixing</Badge>
                 ) : null}
-                {warningCount > 0 ? (
+                {stats.warnings > 0 ? (
                   <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                    {warningCount} warnings
+                    {stats.warnings} warnings
                   </Badge>
                 ) : null}
                 <div className="ml-auto flex flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setShowOnlyIssues((v) => !v)}
-                    disabled={errorCount + warningCount === 0}
-                  >
+                  <Button size="sm" variant="ghost" onClick={() => setShowOnlyIssues((v) => !v)}>
                     {showOnlyIssues ? "Show all rows" : "Show only issues"}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={resetReview} disabled={busy}>
@@ -382,23 +503,52 @@ function FinancialData() {
                   <Button
                     size="sm"
                     onClick={() => setConfirmOpen(true)}
-                    disabled={validCount === 0 || busy}
+                    disabled={stats.valid === 0 || busy}
                   >
-                    Confirm {validCount} record{validCount === 1 ? "" : "s"}
+                    Confirm {stats.valid} record{stats.valid === 1 ? "" : "s"}
                   </Button>
                 </div>
               </div>
 
-              {errorCount > 0 ? (
-                <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+              {skipped.length > 0 ? (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                  <AlertTriangle
+                    className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400"
+                    aria-hidden
+                  />
                   <p>
-                    {errorCount} row{errorCount === 1 ? "" : "s"} can't be imported yet. Fix the
-                    highlighted fields below — invalid rows are never discarded silently, and only
-                    valid rows are confirmed.
+                    {skipped.length} CSV row{skipped.length === 1 ? "" : "s"} were not recognised and
+                    are not part of this import: {skipped.slice(0, 3).map((s) => `line ${s.line} — ${s.reason}`).join("; ")}
+                    {skipped.length > 3 ? " …" : ""}
                   </p>
                 </div>
               ) : null}
+
+              {stats.errors > 0 ? (
+                <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+                  <p>
+                    {stats.errors} row{stats.errors === 1 ? "" : "s"} can't be imported yet. Fix the
+                    highlighted fields — invalid rows are never discarded silently, and only valid
+                    rows are confirmed.
+                  </p>
+                </div>
+              ) : null}
+
+              <div className="overflow-x-auto pb-1">
+                <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as DatasetKey)}>
+                  <TabsList aria-label="Record type">
+                    {DATASET_ORDER.map((key) => (
+                      <TabsTrigger key={key} value={key}>
+                        {DATASETS[key].label}
+                        <span className="ml-1.5 font-mono text-[0.6875rem] tabular-nums text-muted-foreground">
+                          {(review[key] ?? []).length}
+                        </span>
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              </div>
 
               <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full min-w-[720px] text-sm">
@@ -422,18 +572,21 @@ function FinancialData() {
                           key={row.index}
                           className={cn("border-t align-top", bad && "bg-destructive/5")}
                         >
-                          <td className="px-3 py-2 text-xs text-muted-foreground">
-                            {row.index + 1}
-                          </td>
+                          <td className="px-3 py-2 text-xs text-muted-foreground">{row.index + 1}</td>
                           {spec.fields.map((field) => {
                             const issues = row.issues.filter((i) => i.field === field.key);
                             const hasError = issues.some((i) => i.level === "error");
                             const value = row.values[field.key] ?? "";
                             const update = (next: string) =>
-                              setRows((prev) =>
-                                prev.map((r, i) =>
-                                  i === row.index ? { ...r, [field.key]: next } : r,
-                                ),
+                              setReview((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      [activeTab]: prev[activeTab].map((r, i) =>
+                                        i === row.index ? { ...r, [field.key]: next } : r,
+                                      ),
+                                    }
+                                  : prev,
                               );
                             return (
                               <td key={field.key} className="min-w-[9rem] px-2 py-1.5">
@@ -490,7 +643,16 @@ function FinancialData() {
                               className="size-8"
                               aria-label={`Remove row ${row.index + 1}`}
                               onClick={() =>
-                                setRows((prev) => prev.filter((_, i) => i !== row.index))
+                                setReview((prev) =>
+                                  prev
+                                    ? {
+                                        ...prev,
+                                        [activeTab]: prev[activeTab].filter(
+                                          (_, i) => i !== row.index,
+                                        ),
+                                      }
+                                    : prev,
+                                )
                               }
                             >
                               <Trash2 className="size-3.5" />
@@ -499,6 +661,16 @@ function FinancialData() {
                         </tr>
                       );
                     })}
+                    {visibleRows.length === 0 ? (
+                      <tr className="border-t">
+                        <td
+                          colSpan={spec.fields.length + 2}
+                          className="px-3 py-6 text-center text-sm text-muted-foreground"
+                        >
+                          No {spec.label.toLowerCase()} rows in this file.
+                        </td>
+                      </tr>
+                    ) : null}
                   </tbody>
                 </table>
               </div>
@@ -506,11 +678,56 @@ function FinancialData() {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => setRows((prev) => [...prev, emptyRow(dataset)])}
+                onClick={() =>
+                  setReview((prev) =>
+                    prev ? { ...prev, [activeTab]: [...prev[activeTab], emptyRow(activeTab)] } : prev,
+                  )
+                }
               >
-                Add a row manually
+                Add a {spec.label.toLowerCase()} row manually
               </Button>
             </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle className="text-base">Confirmed imports</CardTitle>
+          <CardDescription>
+            Each confirmed CSV is kept as an import batch. Removing a batch removes only the records
+            it created.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {batches.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No confirmed imports yet.</p>
+          ) : (
+            <ul className="divide-y rounded-lg border">
+              {batches.map((batch) => (
+                <li
+                  key={batch.id}
+                  className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm"
+                >
+                  <span className="truncate font-medium">{batch.source_name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {new Date(batch.created_at).toLocaleString()}
+                  </span>
+                  <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                    {Object.values(batch.counts ?? {}).reduce((t, n) => t + Number(n || 0), 0)}{" "}
+                    records
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="ml-auto"
+                    onClick={() => setPendingDelete(batch.id)}
+                  >
+                    <Trash2 className="mr-1.5 size-3.5" /> Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
           )}
         </CardContent>
       </Card>
@@ -522,21 +739,16 @@ function FinancialData() {
               <ShieldCheck className="size-4 text-primary" aria-hidden /> Confirm import
             </DialogTitle>
             <DialogDescription>
-              {validCount} valid {spec.label.toLowerCase()} record
-              {validCount === 1 ? "" : "s"} will be saved to{" "}
-              <span className="font-medium">{workspace.data?.business.name}</span>. Rows with errors
-              stay in review.
+              {stats.valid} valid record{stats.valid === 1 ? "" : "s"} will be saved to{" "}
+              <span className="font-medium">{activeBusiness?.name}</span>
+              {demoMode ? " (demo business)" : ""}. Rows with errors stay in review.
             </DialogDescription>
           </DialogHeader>
           <div className="flex items-start gap-2 rounded-lg border bg-muted/20 p-3">
-            <Checkbox
-              id="consent"
-              checked={consent}
-              onCheckedChange={(v) => setConsent(v === true)}
-            />
+            <Checkbox id="consent" checked={consent} onCheckedChange={(v) => setConsent(v === true)} />
             <Label htmlFor="consent" className="text-sm font-normal leading-snug">
-              I authorise CashTwin to use this financial data for cash-flow planning and analysis
-              for this business. I can correct or remove it later.
+              I authorise CashTwin to use this financial data for cash-flow planning and analysis for
+              this business. I can correct or remove it later.
             </Label>
           </div>
           <DialogFooter>
@@ -552,7 +764,32 @@ function FinancialData() {
               ) : (
                 <CheckCircle2 className="mr-1.5 size-4" />
               )}
-              Confirm & save
+              Confirm &amp; save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!pendingDelete} onOpenChange={(open) => !open && setPendingDelete(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Remove this import?</DialogTitle>
+            <DialogDescription>
+              Only the records created by this import batch are removed. Other imports and customers
+              referenced elsewhere are kept.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setPendingDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => pendingDelete && deleteMutation.mutate(pendingDelete)}
+              disabled={deleteMutation.isPending}
+            >
+              {deleteMutation.isPending ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null}
+              Remove import
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -561,26 +798,6 @@ function FinancialData() {
   );
 }
 
-function mapRows(dataset: DatasetKey, headers: string[], rawRows: string[][]) {
-  const spec = DATASETS[dataset];
-  const normalized = headers.map(normalizeHeader);
-  const indexByField = new Map<string, number>();
-  let matched = 0;
-
-  for (const field of spec.fields) {
-    const candidates = [field.key, ...(field.aliases ?? [])].map(normalizeHeader);
-    const idx = normalized.findIndex((h) => candidates.includes(h));
-    if (idx >= 0) {
-      indexByField.set(field.key, idx);
-      matched++;
-    }
-  }
-
-  const rows = rawRows.map((cells) => {
-    const row = emptyRow(dataset);
-    for (const [key, idx] of indexByField) row[key] = (cells[idx] ?? "").trim();
-    return row;
-  });
-
-  return { rows, matched };
+function formatInr(value: number): string {
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(value);
 }
