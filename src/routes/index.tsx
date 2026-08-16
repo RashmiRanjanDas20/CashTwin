@@ -1,240 +1,128 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Link } from "@tanstack/react-router";
-import {
-  Wallet,
-  FileText,
-  TrendingDown,
-  ShieldAlert,
-  FlaskConical,
-  ArrowUpRight,
-  Activity,
-} from "lucide-react";
+import { useEffect } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Sparkles, ShieldCheck, LineChart, FlaskConical, ArrowRight } from "lucide-react";
 
-import { PageHeader } from "@/components/layout/PageHeader";
-import { StatCard } from "@/components/common/StatCard";
-import { ChartPlaceholder } from "@/components/common/ChartPlaceholder";
-import { EmptyState } from "@/components/common/EmptyState";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Separator } from "@/components/ui/separator";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Dashboard — CashTwin" },
+      { title: "CashTwin — MSME Cash-Flow Digital Twin" },
       {
         name: "description",
         content:
-          "Overview of cash position, receivables, projected liquidity, risk signals and resilience for your business.",
+          "CashTwin turns consented MSME financial data into a cash-flow digital twin with forecasts, risk signals and stress simulation.",
       },
-      { property: "og:title", content: "Dashboard — CashTwin" },
+      { property: "og:title", content: "CashTwin — MSME Cash-Flow Digital Twin" },
       {
         property: "og:description",
-        content: "Cash position, receivables, liquidity outlook and risk signals in one view.",
+        content:
+          "Forecast liquidity, detect cash gaps and stress-test working capital for micro and small enterprises.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: Dashboard,
+  component: LandingPage,
 });
 
-const riskSignals = [
-  {
-    title: "Customer concentration",
-    detail: "Share of receivables held by the largest customers",
-    state: "Pending data",
-  },
-  {
-    title: "Delayed payment risk",
-    detail: "Historic payment behaviour vs agreed terms",
-    state: "Pending data",
-  },
-  {
-    title: "Liquidity risk",
-    detail: "Projected cash against your safe-cash buffer",
-    state: "Pending data",
-  },
-];
+function LandingPage() {
+  const navigate = useNavigate({ from: "/" });
 
-function Dashboard() {
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user) navigate({ to: "/dashboard" });
+    });
+  }, [navigate]);
+
   return (
-    <>
-      <PageHeader
-        title="Dashboard"
-        description="A single view of your cash position, upcoming obligations and resilience. Values populate once a business is loaded and the digital twin runs."
-        actions={
-          <>
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/financial-data">Import data</Link>
-            </Button>
-            <Button size="sm" asChild>
-              <Link to="/stress-lab">Open Stress Lab</Link>
-            </Button>
-          </>
-        }
-      />
+    <div className="flex min-h-screen flex-col">
+      <header className="border-b border-border bg-background/85 backdrop-blur">
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between px-4 py-4 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground">
+              <Sparkles className="size-4.5" />
+            </span>
+            <span className="font-display text-base font-semibold">CashTwin</span>
+          </div>
+          <Button asChild>
+            <Link to="/auth">
+              Get started <ArrowRight className="ml-1 size-4" />
+            </Link>
+          </Button>
+        </div>
+      </header>
 
-      <section aria-label="Key figures" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Current cash"
-          value="—"
-          hint="Opening balance from imported data"
-          icon={Wallet}
-          tooltip="Populated from your confirmed opening cash balance."
-        />
-        <StatCard
-          label="Receivables outstanding"
-          value="—"
-          hint="Open invoices awaiting payment"
-          icon={FileText}
-          tooltip="Total value of invoices not yet marked as paid."
-        />
-        <StatCard
-          label="Lowest projected cash"
-          value="—"
-          hint="Across the forecast horizon"
-          icon={TrendingDown}
-          tooltip="Calculated by the deterministic forecast engine."
-        />
-        <StatCard
-          label="Liquidity gap date"
-          value="—"
-          hint="First day below your safe-cash threshold"
-          icon={ShieldAlert}
-          tooltip="Shown when the projection dips below the safe-cash buffer."
-        />
-      </section>
-
-      <section className="mt-6 grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
-          <CardHeader>
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-              <div className="min-w-0">
-                <CardTitle className="text-base">Projected cash position</CardTitle>
-                <CardDescription className="mt-1">
-                  Baseline projection with inflows, outflows and safe-cash threshold.
-                </CardDescription>
-              </div>
-              <Tabs defaultValue="90" className="shrink-0">
-                <TabsList aria-label="Forecast horizon">
-                  <TabsTrigger value="30">30d</TabsTrigger>
-                  <TabsTrigger value="60">60d</TabsTrigger>
-                  <TabsTrigger value="90">90d</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <ChartPlaceholder
-              label="Forecast chart"
-              note="Renders once the deterministic engine is connected."
-            />
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Resilience score</CardTitle>
-            <CardDescription className="mt-1">
-              A planning indicator — not a credit score or lending decision.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <div className="flex items-baseline gap-2">
-              <span className="numeric text-4xl font-semibold">—</span>
-              <span className="text-sm text-muted-foreground">/ 100</span>
-            </div>
-            <Progress value={0} aria-label="Resilience score" />
-            <ul className="space-y-3">
-              {["Liquidity buffer", "Concentration", "Payment reliability", "Shock tolerance"].map(
-                (f) => (
-                  <li key={f} className="flex items-center justify-between gap-3 text-sm">
-                    <span className="min-w-0 truncate text-muted-foreground">{f}</span>
-                    <span className="numeric shrink-0 text-muted-foreground">—</span>
-                  </li>
-                ),
-              )}
-            </ul>
-            <Separator />
-            <p className="text-xs text-muted-foreground">
-              Every component of this score will be explained in plain language once calculated.
+      <main className="flex-1">
+        <section className="mx-auto max-w-[1400px] px-4 py-16 sm:px-6 sm:py-24 lg:py-32">
+          <div className="max-w-3xl">
+            <h1 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl lg:text-6xl">
+              A digital twin for MSME cash flow.
+            </h1>
+            <p className="mt-6 text-lg text-muted-foreground sm:text-xl">
+              CashTwin turns consented financial data into a deterministic forecast, detects liquidity
+              gaps, and lets you stress-test working capital before making a decision.
             </p>
-          </CardContent>
-        </Card>
-      </section>
-
-      <section className="mt-6 grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-base">Risk signals</CardTitle>
-            <CardDescription className="mt-1">
-              Detected by the digital twin from your confirmed financial data.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {riskSignals.map((r) => (
-              <div
-                key={r.title}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-surface/60 px-4 py-3"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{r.title}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{r.detail}</p>
-                </div>
-                <Badge variant="secondary" className="shrink-0">
-                  {r.state}
-                </Badge>
-              </div>
-            ))}
-            <Button variant="ghost" size="sm" className="w-full sm:w-auto" asChild>
-              <Link to="/risk">
-                View risk detail <ArrowUpRight className="ml-1 size-4" />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Recent financial activity</CardTitle>
-            <CardDescription className="mt-1">
-              Invoices, payments and expenses as they are imported.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <EmptyState
-              icon={Activity}
-              title="No activity yet"
-              description="Import or load a demo business to populate your ledger."
-              action={
-                <Button size="sm" variant="outline" asChild>
-                  <Link to="/financial-data">Go to Financial Data</Link>
-                </Button>
-              }
-            />
-          </CardContent>
-        </Card>
-      </section>
-
-      <section className="mt-6">
-        <Card>
-          <CardContent className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 p-5">
-            <div className="min-w-0">
-              <p className="font-display text-base font-semibold">Test a what-if scenario</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Simulate payment delays, revenue drops and expense shocks against your twin.
-              </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Button size="lg" asChild>
+                <Link to="/auth">Create account</Link>
+              </Button>
+              <Button size="lg" variant="outline" asChild>
+                <Link to="/auth">Sign in</Link>
+              </Button>
             </div>
-            <Button className="shrink-0" asChild>
-              <Link to="/stress-lab">
-                <FlaskConical className="mr-1.5 size-4" /> Stress Lab
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </section>
-    </>
+            <p className="mt-4 text-xs text-muted-foreground">
+              Planning tool only. CashTwin does not make lending or credit decisions.
+            </p>
+          </div>
+        </section>
+
+        <section className="border-t border-border bg-surface/40">
+          <div className="mx-auto max-w-[1400px] px-4 py-16 sm:px-6">
+            <h2 className="font-display text-2xl font-semibold tracking-tight">What CashTwin does</h2>
+            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Feature
+                icon={ShieldCheck}
+                title="Consent-based data"
+                description="Import invoices, receivables, payables and expenses. Review and correct before they feed the twin."
+              />
+              <Feature
+                icon={LineChart}
+                title="60–90 day forecast"
+                description="Projected cash position, inflows, outflows and the first date you may hit a liquidity gap."
+              />
+              <Feature
+                icon={FlaskConical}
+                title="Stress Lab"
+                description="Simulate payment delays, revenue shocks and expense changes, then compare options side by side."
+              />
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-border py-6 text-center text-sm text-muted-foreground">
+        CashTwin prototype · SIH MVP
+      </footer>
+    </div>
+  );
+}
+
+function Feature({
+  icon: Icon,
+  title,
+  description,
+}: {
+  icon: React.ElementType;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="rounded-2xl border border-border bg-background p-5">
+      <Icon className="size-6 text-primary" />
+      <h3 className="mt-4 font-display text-base font-semibold">{title}</h3>
+      <p className="mt-2 text-sm text-muted-foreground">{description}</p>
+    </div>
   );
 }

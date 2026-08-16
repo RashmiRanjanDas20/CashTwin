@@ -28,7 +28,7 @@ export const navGroups: NavGroup[] = [
     items: [
       {
         label: "Dashboard",
-        to: "/",
+        to: "/dashboard",
         icon: LayoutDashboard,
         description: "Cash position, risk signals and resilience at a glance",
       },

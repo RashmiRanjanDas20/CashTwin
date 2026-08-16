@@ -14,16 +14,569 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      business_members: {
+        Row: {
+          business_id: string
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          business_id: string
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          business_id?: string
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_members_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      businesses: {
+        Row: {
+          address: Json | null
+          created_at: string
+          currency: string
+          founded_date: string | null
+          gstin: string | null
+          id: string
+          industry: string | null
+          legal_name: string | null
+          name: string
+          owner_id: string
+          updated_at: string
+        }
+        Insert: {
+          address?: Json | null
+          created_at?: string
+          currency?: string
+          founded_date?: string | null
+          gstin?: string | null
+          id?: string
+          industry?: string | null
+          legal_name?: string | null
+          name: string
+          owner_id: string
+          updated_at?: string
+        }
+        Update: {
+          address?: Json | null
+          created_at?: string
+          currency?: string
+          founded_date?: string | null
+          gstin?: string | null
+          id?: string
+          industry?: string | null
+          legal_name?: string | null
+          name?: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      customers: {
+        Row: {
+          business_id: string
+          contact_name: string | null
+          created_at: string
+          email: string | null
+          id: string
+          metadata: Json | null
+          name: string
+          payment_terms_days: number
+          phone: string | null
+          risk_tier: string | null
+          updated_at: string
+        }
+        Insert: {
+          business_id: string
+          contact_name?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          metadata?: Json | null
+          name: string
+          payment_terms_days?: number
+          phone?: string | null
+          risk_tier?: string | null
+          updated_at?: string
+        }
+        Update: {
+          business_id?: string
+          contact_name?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          metadata?: Json | null
+          name?: string
+          payment_terms_days?: number
+          phone?: string | null
+          risk_tier?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customers_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      expenses: {
+        Row: {
+          amount: number
+          business_id: string
+          category: string | null
+          created_at: string
+          frequency: string
+          id: string
+          is_active: boolean
+          metadata: Json | null
+          name: string
+          next_due_date: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount?: number
+          business_id: string
+          category?: string | null
+          created_at?: string
+          frequency?: string
+          id?: string
+          is_active?: boolean
+          metadata?: Json | null
+          name: string
+          next_due_date?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          business_id?: string
+          category?: string | null
+          created_at?: string
+          frequency?: string
+          id?: string
+          is_active?: boolean
+          metadata?: Json | null
+          name?: string
+          next_due_date?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "expenses_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      financial_options: {
+        Row: {
+          assumptions: string | null
+          business_id: string
+          created_at: string
+          description: string | null
+          estimated_cost_percent: number | null
+          gap_reduction: number | null
+          id: string
+          is_recommended: boolean
+          liquidity_improvement: number | null
+          metadata: Json | null
+          name: string
+          option_type: string
+          trade_offs: string | null
+          updated_at: string
+        }
+        Insert: {
+          assumptions?: string | null
+          business_id: string
+          created_at?: string
+          description?: string | null
+          estimated_cost_percent?: number | null
+          gap_reduction?: number | null
+          id?: string
+          is_recommended?: boolean
+          liquidity_improvement?: number | null
+          metadata?: Json | null
+          name: string
+          option_type: string
+          trade_offs?: string | null
+          updated_at?: string
+        }
+        Update: {
+          assumptions?: string | null
+          business_id?: string
+          created_at?: string
+          description?: string | null
+          estimated_cost_percent?: number | null
+          gap_reduction?: number | null
+          id?: string
+          is_recommended?: boolean
+          liquidity_improvement?: number | null
+          metadata?: Json | null
+          name?: string
+          option_type?: string
+          trade_offs?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "financial_options_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoices: {
+        Row: {
+          amount: number
+          business_id: string
+          created_at: string
+          customer_id: string | null
+          description: string | null
+          due_date: string
+          id: string
+          invoice_number: string
+          issue_date: string
+          metadata: Json | null
+          paid_date: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          amount?: number
+          business_id: string
+          created_at?: string
+          customer_id?: string | null
+          description?: string | null
+          due_date: string
+          id?: string
+          invoice_number: string
+          issue_date: string
+          metadata?: Json | null
+          paid_date?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          business_id?: string
+          created_at?: string
+          customer_id?: string | null
+          description?: string | null
+          due_date?: string
+          id?: string
+          invoice_number?: string
+          issue_date?: string
+          metadata?: Json | null
+          paid_date?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoices_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_history: {
+        Row: {
+          amount: number
+          business_id: string
+          category: string | null
+          created_at: string
+          customer_id: string | null
+          description: string | null
+          direction: string
+          id: string
+          invoice_id: string | null
+          metadata: Json | null
+          payment_date: string
+          updated_at: string
+        }
+        Insert: {
+          amount?: number
+          business_id: string
+          category?: string | null
+          created_at?: string
+          customer_id?: string | null
+          description?: string | null
+          direction?: string
+          id?: string
+          invoice_id?: string | null
+          metadata?: Json | null
+          payment_date: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          business_id?: string
+          category?: string | null
+          created_at?: string
+          customer_id?: string | null
+          description?: string | null
+          direction?: string
+          id?: string
+          invoice_id?: string | null
+          metadata?: Json | null
+          payment_date?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_history_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_history_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_history_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string
+          full_name: string | null
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string
+          full_name?: string | null
+          id: string
+          updated_at?: string
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string
+          full_name?: string | null
+          id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      receivables: {
+        Row: {
+          amount: number
+          business_id: string
+          created_at: string
+          customer_id: string | null
+          expected_date: string | null
+          id: string
+          invoice_id: string | null
+          notes: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          amount?: number
+          business_id: string
+          created_at?: string
+          customer_id?: string | null
+          expected_date?: string | null
+          id?: string
+          invoice_id?: string | null
+          notes?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          business_id?: string
+          created_at?: string
+          customer_id?: string | null
+          expected_date?: string | null
+          id?: string
+          invoice_id?: string | null
+          notes?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "receivables_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receivables_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "receivables_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scenario_results: {
+        Row: {
+          business_id: string
+          created_at: string
+          generated_at: string
+          id: string
+          result_json: Json
+          scenario_id: string
+          updated_at: string
+        }
+        Insert: {
+          business_id: string
+          created_at?: string
+          generated_at?: string
+          id?: string
+          result_json?: Json
+          scenario_id: string
+          updated_at?: string
+        }
+        Update: {
+          business_id?: string
+          created_at?: string
+          generated_at?: string
+          id?: string
+          result_json?: Json
+          scenario_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scenario_results_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scenario_results_scenario_id_fkey"
+            columns: ["scenario_id"]
+            isOneToOne: false
+            referencedRelation: "scenarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scenarios: {
+        Row: {
+          business_id: string
+          created_at: string
+          expense_shock_percent: number
+          id: string
+          is_baseline: boolean
+          metadata: Json | null
+          name: string
+          payment_delay_days: number
+          revenue_shock_percent: number
+          updated_at: string
+        }
+        Insert: {
+          business_id: string
+          created_at?: string
+          expense_shock_percent?: number
+          id?: string
+          is_baseline?: boolean
+          metadata?: Json | null
+          name: string
+          payment_delay_days?: number
+          revenue_shock_percent?: number
+          updated_at?: string
+        }
+        Update: {
+          business_id?: string
+          created_at?: string
+          expense_shock_percent?: number
+          id?: string
+          is_baseline?: boolean
+          metadata?: Json | null
+          name?: string
+          payment_delay_days?: number
+          revenue_shock_percent?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scenarios_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_business_role: {
+        Args: {
+          _business_id: string
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      is_business_member: {
+        Args: { _business_id: string; _user_id: string }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "member" | "viewer"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +703,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "member", "viewer"],
+    },
   },
 } as const

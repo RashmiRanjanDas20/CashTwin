@@ -1,17 +1,19 @@
-import { useState, type ReactNode } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
-import { Menu, Sparkles } from "lucide-react";
+import { useState, useEffect, type ReactNode } from "react";
+import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
+import { Menu, Sparkles, LogOut, User } from "lucide-react";
 
 import { navGroups } from "@/config/navigation";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { toast } from "sonner";
 
 function BrandMark({ className }: { className?: string }) {
   return (
-    <div className={cn("flex min-w-0 items-center gap-2.5", className)}>
+    <Link to="/dashboard" className={cn("flex min-w-0 items-center gap-2.5", className)}>
       <span
         aria-hidden
         className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"
@@ -24,7 +26,7 @@ function BrandMark({ className }: { className?: string }) {
         </span>
         <span className="block truncate text-xs text-muted-foreground">Cash-flow digital twin</span>
       </span>
-    </div>
+    </Link>
   );
 }
 
@@ -68,6 +70,42 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       ))}
     </nav>
+  );
+}
+
+function UserMenu() {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      setEmail(data.user?.email ?? null);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setEmail(session?.user?.email ?? null);
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  const signOut = async () => {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    navigate({ to: "/auth" });
+  };
+
+  return (
+    <div className="flex items-center gap-2">
+      <span className="hidden max-w-[12rem] truncate text-xs text-muted-foreground sm:inline">
+        <User className="mr-1 inline size-3" />
+        {email ?? "Guest"}
+      </span>
+      <Button variant="ghost" size="icon" onClick={signOut} aria-label="Sign out" title="Sign out">
+        <LogOut className="size-4" />
+      </Button>
+    </div>
   );
 }
 
@@ -132,6 +170,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Button size="sm" className="hidden sm:inline-flex">
                 Load Demo Business
               </Button>
+              <UserMenu />
             </div>
           </div>
         </header>
