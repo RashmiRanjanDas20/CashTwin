@@ -20,28 +20,25 @@ export type CommitResult = {
   rejected: Array<{ index: number; messages: string[] }>;
 };
 
-export async function ensureBusinessForUser(supabase: Client, userId: string, name?: string) {
-  const { data: membership, error: memberError } = await supabase
-    .from("business_members")
-    .select("business_id")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
-  if (memberError) throw new Error("Could not read your workspace.");
+export type BusinessRow = {
+  id: string;
+  name: string;
+  currency: string;
+  is_demo: boolean;
+};
 
-  if (membership?.business_id) {
-    const { data: business } = await supabase
-      .from("businesses")
-      .select("id, name, currency")
-      .eq("id", membership.business_id)
-      .maybeSingle();
-    if (business) return business;
-  }
+export const DEMO_BUSINESS_NAME = "CashTwin Sample Business";
 
+async function createBusiness(
+  supabase: Client,
+  userId: string,
+  name: string,
+  isDemo: boolean,
+): Promise<BusinessRow> {
   const { data: created, error } = await supabase
     .from("businesses")
-    .insert({ name: name?.trim() || "My Business", owner_id: userId })
-    .select("id, name, currency")
+    .insert({ name, owner_id: userId, is_demo: isDemo })
+    .select("id, name, currency, is_demo")
     .single();
   if (error || !created) throw new Error("Could not create your business workspace.");
 
@@ -50,8 +47,84 @@ export async function ensureBusinessForUser(supabase: Client, userId: string, na
     .insert({ business_id: created.id, user_id: userId, role: "admin" });
   if (memberInsertError) throw new Error("Could not set up access to your business workspace.");
 
-  return created;
+  return created as BusinessRow;
 }
+
+async function listMemberBusinesses(supabase: Client, userId: string): Promise<BusinessRow[]> {
+  const { data: memberships, error } = await supabase
+    .from("business_members")
+    .select("business_id")
+    .eq("user_id", userId);
+  if (error) throw new Error("Could not read your workspace.");
+  const ids = (memberships ?? []).map((m) => m.business_id as string);
+  if (ids.length === 0) return [];
+  const { data: businesses } = await supabase
+    .from("businesses")
+    .select("id, name, currency, is_demo")
+    .in("id", ids)
+    .order("created_at", { ascending: true });
+  return (businesses ?? []) as BusinessRow[];
+}
+
+/** Resolves (and creates if needed) the user's real business workspace. */
+export async function ensureBusinessForUser(
+  supabase: Client,
+  userId: string,
+  name?: string,
+): Promise<BusinessRow> {
+  const businesses = await listMemberBusinesses(supabase, userId);
+  const real = businesses.find((b) => !b.is_demo);
+  if (real) return real;
+  return createBusiness(supabase, userId, name?.trim() || "My Business", false);
+}
+
+export async function getWorkspaceBusinesses(supabase: Client, userId: string) {
+  const real = await ensureBusinessForUser(supabase, userId);
+  const businesses = await listMemberBusinesses(supabase, userId);
+  const demo = businesses.find((b) => b.is_demo) ?? null;
+  return { real, demo };
+}
+
+/** Ensures the isolated demo business exists and holds exactly the standard demo dataset. */
+export async function ensureDemoBusiness(supabase: Client, userId: string, reload: boolean) {
+  const businesses = await listMemberBusinesses(supabase, userId);
+  let demo = businesses.find((b) => b.is_demo) ?? null;
+  if (!demo) demo = await createBusiness(supabase, userId, DEMO_BUSINESS_NAME, true);
+
+  const counts = await readCounts(supabase, demo.id);
+  const isEmpty = Object.values(counts).every((n) => n === 0);
+  if (reload || isEmpty) {
+    await clearBusinessData(supabase, demo.id, true);
+    const { buildUnifiedDemo } = await import("./import/demo-unified.server");
+    await commitUnified(supabase, userId, demo.id, "Standard demo dataset", buildUnifiedDemo());
+  }
+  return demo;
+}
+
+/** Deletes all financial records of a business. Guarded to demo businesses unless forced. */
+export async function clearBusinessData(supabase: Client, businessId: string, demoOnly = true) {
+  if (demoOnly) {
+    const { data: business } = await supabase
+      .from("businesses")
+      .select("id, is_demo")
+      .eq("id", businessId)
+      .maybeSingle();
+    if (!business?.is_demo) throw new Error("Only the demo business can be reset.");
+  }
+  for (const table of [
+    "payment_history",
+    "receivables",
+    "invoices",
+    "expenses",
+    "customers",
+    "import_batches",
+  ]) {
+    const { error } = await supabase.from(table).delete().eq("business_id", businessId);
+    if (error) throw new Error("Could not reset the demo business.");
+  }
+}
+
+
 
 async function loadContext(supabase: Client, businessId: string) {
   const [{ data: customers }, { data: invoices }] = await Promise.all([
