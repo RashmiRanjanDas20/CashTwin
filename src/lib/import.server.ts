@@ -43,7 +43,7 @@ export async function ensureBusinessForUser(supabase: Client, userId: string, na
     .insert({ name: name?.trim() || "My Business", owner_id: userId })
     .select("id, name, currency")
     .single();
-  if (error || !created) throw new Error(`Could not create your business workspace: ${error?.message ?? ""} ${error?.code ?? ""}`);
+  if (error || !created) throw new Error("Could not create your business workspace.");
 
   const { error: memberInsertError } = await supabase
     .from("business_members")
