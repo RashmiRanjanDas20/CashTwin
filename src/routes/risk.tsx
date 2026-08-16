@@ -24,7 +24,7 @@ export const Route = createFileRoute("/risk")({
       },
     ],
   }),
-  component: Risk;
+  component: Risk,
 });
 
 const risks = [
