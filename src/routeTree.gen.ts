@@ -10,33 +10,128 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AskRouteImport } from './routes/ask'
+import { Route as FinancialDataRouteImport } from './routes/financial-data'
+import { Route as ForecastRouteImport } from './routes/forecast'
+import { Route as OptionsRouteImport } from './routes/options'
+import { Route as RiskRouteImport } from './routes/risk'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as StressLabRouteImport } from './routes/stress-lab'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AskRoute = AskRouteImport.update({
+  id: '/ask',
+  path: '/ask',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinancialDataRoute = FinancialDataRouteImport.update({
+  id: '/financial-data',
+  path: '/financial-data',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForecastRoute = ForecastRouteImport.update({
+  id: '/forecast',
+  path: '/forecast',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OptionsRoute = OptionsRouteImport.update({
+  id: '/options',
+  path: '/options',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RiskRoute = RiskRouteImport.update({
+  id: '/risk',
+  path: '/risk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StressLabRoute = StressLabRouteImport.update({
+  id: '/stress-lab',
+  path: '/stress-lab',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/ask': typeof AskRoute
+  '/financial-data': typeof FinancialDataRoute
+  '/forecast': typeof ForecastRoute
+  '/options': typeof OptionsRoute
+  '/risk': typeof RiskRoute
+  '/settings': typeof SettingsRoute
+  '/stress-lab': typeof StressLabRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/ask': typeof AskRoute
+  '/financial-data': typeof FinancialDataRoute
+  '/forecast': typeof ForecastRoute
+  '/options': typeof OptionsRoute
+  '/risk': typeof RiskRoute
+  '/settings': typeof SettingsRoute
+  '/stress-lab': typeof StressLabRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/ask': typeof AskRoute
+  '/financial-data': typeof FinancialDataRoute
+  '/forecast': typeof ForecastRoute
+  '/options': typeof OptionsRoute
+  '/risk': typeof RiskRoute
+  '/settings': typeof SettingsRoute
+  '/stress-lab': typeof StressLabRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/ask'
+    | '/financial-data'
+    | '/forecast'
+    | '/options'
+    | '/risk'
+    | '/settings'
+    | '/stress-lab'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/ask'
+    | '/financial-data'
+    | '/forecast'
+    | '/options'
+    | '/risk'
+    | '/settings'
+    | '/stress-lab'
+  id:
+    | '__root__'
+    | '/'
+    | '/ask'
+    | '/financial-data'
+    | '/forecast'
+    | '/options'
+    | '/risk'
+    | '/settings'
+    | '/stress-lab'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AskRoute: typeof AskRoute
+  FinancialDataRoute: typeof FinancialDataRoute
+  ForecastRoute: typeof ForecastRoute
+  OptionsRoute: typeof OptionsRoute
+  RiskRoute: typeof RiskRoute
+  SettingsRoute: typeof SettingsRoute
+  StressLabRoute: typeof StressLabRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +143,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ask': {
+      id: '/ask'
+      path: '/ask'
+      fullPath: '/ask'
+      preLoaderRoute: typeof AskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/financial-data': {
+      id: '/financial-data'
+      path: '/financial-data'
+      fullPath: '/financial-data'
+      preLoaderRoute: typeof FinancialDataRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forecast': {
+      id: '/forecast'
+      path: '/forecast'
+      fullPath: '/forecast'
+      preLoaderRoute: typeof ForecastRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/options': {
+      id: '/options'
+      path: '/options'
+      fullPath: '/options'
+      preLoaderRoute: typeof OptionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/risk': {
+      id: '/risk'
+      path: '/risk'
+      fullPath: '/risk'
+      preLoaderRoute: typeof RiskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stress-lab': {
+      id: '/stress-lab'
+      path: '/stress-lab'
+      fullPath: '/stress-lab'
+      preLoaderRoute: typeof StressLabRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AskRoute: AskRoute,
+  FinancialDataRoute: FinancialDataRoute,
+  ForecastRoute: ForecastRoute,
+  OptionsRoute: OptionsRoute,
+  RiskRoute: RiskRoute,
+  SettingsRoute: SettingsRoute,
+  StressLabRoute: StressLabRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
