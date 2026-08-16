@@ -167,8 +167,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <ThemeToggle />
-              <Button size="sm" className="hidden sm:inline-flex">
-                Load Demo Business
+              <Button size="sm" className="hidden sm:inline-flex" asChild>
+                <Link to="/financial-data">Load Demo Business</Link>
               </Button>
               <UserMenu />
             </div>
