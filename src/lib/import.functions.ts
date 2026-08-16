@@ -4,21 +4,27 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { DATASET_ORDER } from "@/lib/import/datasets";
 
-const datasetSchema = z.enum(DATASET_ORDER as [string, ...string[]]);
 const rowSchema = z.record(z.string(), z.string().max(500));
+const byDatasetSchema = z.object(
+  Object.fromEntries(DATASET_ORDER.map((k) => [k, z.array(rowSchema).max(2000)])) as Record<
+    string,
+    z.ZodType<Array<Record<string, string>>>
+  >,
+);
 
 export const getWorkspace = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { ensureBusinessForUser, readCounts, readValidationContext } = await import(
-      "@/lib/import.server"
-    );
-    const business = await ensureBusinessForUser(context.supabase as any, context.userId);
-    const [counts, validation] = await Promise.all([
-      readCounts(context.supabase as any, business.id),
-      readValidationContext(context.supabase as any, business.id),
-    ]);
-    return { business, counts, validation };
+    const { getWorkspaceBusinesses } = await import("@/lib/import.server");
+    return getWorkspaceBusinesses(context.supabase as any, context.userId);
+  });
+
+export const getSummary = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => z.object({ businessId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { readSummary } = await import("@/lib/import.server");
+    return readSummary(context.supabase as any, data.businessId);
   });
 
 export const commitImport = createServerFn({ method: "POST" })
@@ -27,20 +33,39 @@ export const commitImport = createServerFn({ method: "POST" })
     z
       .object({
         businessId: z.string().uuid(),
-        dataset: datasetSchema,
-        rows: z.array(rowSchema).min(1).max(1000),
+        sourceName: z.string().min(1).max(200),
+        rows: byDatasetSchema,
       })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
-    const { commitDataset, readCounts } = await import("@/lib/import.server");
-    const result = await commitDataset(
+    const { commitUnified, readSummary } = await import("@/lib/import.server");
+    const result = await commitUnified(
       context.supabase as any,
       context.userId,
       data.businessId,
-      data.dataset as never,
-      data.rows,
+      data.sourceName,
+      data.rows as never,
     );
-    const counts = await readCounts(context.supabase as any, data.businessId);
-    return { ...result, counts };
+    const summary = await readSummary(context.supabase as any, data.businessId);
+    return { ...result, summary };
+  });
+
+export const enterDemoBusiness = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => z.object({ reload: z.boolean() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { ensureDemoBusiness } = await import("@/lib/import.server");
+    return ensureDemoBusiness(context.supabase as any, context.userId, data.reload);
+  });
+
+export const removeImportBatch = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z.object({ businessId: z.string().uuid(), batchId: z.string().uuid() }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const { deleteBatch, readSummary } = await import("@/lib/import.server");
+    await deleteBatch(context.supabase as any, data.businessId, data.batchId);
+    return readSummary(context.supabase as any, data.businessId);
   });
