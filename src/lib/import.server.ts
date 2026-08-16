@@ -95,7 +95,7 @@ export async function ensureDemoBusiness(supabase: Client, userId: string, reloa
   const isEmpty = Object.values(counts).every((n) => n === 0);
   if (reload || isEmpty) {
     await clearBusinessData(supabase, demo.id, true);
-    const { buildUnifiedDemo } = await import("./import/demo-unified.server");
+    const { buildUnifiedDemo } = await import("./import/unified");
     await commitUnified(supabase, userId, demo.id, "Standard demo dataset", buildUnifiedDemo());
   }
   return demo;
