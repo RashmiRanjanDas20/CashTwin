@@ -154,16 +154,18 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider delayDuration={200}>
-        {isPublicPage ? (
-          <Outlet />
-        ) : (
-          <AppShell>
+      <DemoModeProvider>
+        <TooltipProvider delayDuration={200}>
+          {isPublicPage ? (
             <Outlet />
-          </AppShell>
-        )}
-        <Toaster />
-      </TooltipProvider>
+          ) : (
+            <AppShell>
+              <Outlet />
+            </AppShell>
+          )}
+          <Toaster />
+        </TooltipProvider>
+      </DemoModeProvider>
     </QueryClientProvider>
   );
 }
