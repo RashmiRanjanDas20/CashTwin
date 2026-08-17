@@ -44,3 +44,26 @@ export const setOpeningCash = createServerFn({ method: "POST" })
       horizonDays: 90,
     });
   });
+
+export const setSafeCashThreshold = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z
+      .object({
+        businessId: z.string().uuid(),
+        threshold: z.number().min(0).max(1_000_000_000).nullable(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const { saveSafeCashThreshold, computeDigitalTwin } = await import("@/lib/twin.server");
+    await saveSafeCashThreshold(
+      context.supabase as any,
+      context.userId,
+      data.businessId,
+      data.threshold,
+    );
+    return computeDigitalTwin(context.supabase as any, context.userId, data.businessId, {
+      horizonDays: 90,
+    });
+  });
