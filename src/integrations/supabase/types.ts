@@ -61,6 +61,8 @@ export type Database = {
           is_demo: boolean
           legal_name: string | null
           name: string
+          opening_cash: number | null
+          opening_cash_date: string | null
           owner_id: string
           updated_at: string
         }
@@ -75,6 +77,8 @@ export type Database = {
           is_demo?: boolean
           legal_name?: string | null
           name: string
+          opening_cash?: number | null
+          opening_cash_date?: string | null
           owner_id: string
           updated_at?: string
         }
@@ -89,6 +93,8 @@ export type Database = {
           is_demo?: boolean
           legal_name?: string | null
           name?: string
+          opening_cash?: number | null
+          opening_cash_date?: string | null
           owner_id?: string
           updated_at?: string
         }

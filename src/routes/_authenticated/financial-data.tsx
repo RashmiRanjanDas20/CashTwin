@@ -58,6 +58,7 @@ import {
   emptyByDataset,
   parseUnified,
 } from "@/lib/import/unified";
+import { FinancialStatePanel } from "@/components/twin/FinancialStatePanel";
 import {
   commitImport,
   enterDemoBusiness,
@@ -282,6 +283,7 @@ function FinancialData() {
         resetReview();
       }
       queryClient.invalidateQueries({ queryKey: ["summary", businessId] });
+      queryClient.invalidateQueries({ queryKey: ["digital-twin", businessId] });
       toast.success(
         `Confirmed ${result.totalInserted} new and ${result.totalUpdated} updated record(s).`,
         {
@@ -303,6 +305,7 @@ function FinancialData() {
       setDemoMode(true);
       queryClient.setQueryData(["demo-business"], business);
       queryClient.invalidateQueries({ queryKey: ["summary", business.id] });
+      queryClient.invalidateQueries({ queryKey: ["digital-twin", business.id] });
       toast.success(reload ? "Demo business reloaded." : "Demo business loaded.", {
         description: "Sample data lives in its own workspace — your real data is untouched.",
       });
@@ -315,6 +318,7 @@ function FinancialData() {
     onSuccess: () => {
       setPendingDelete(null);
       queryClient.invalidateQueries({ queryKey: ["summary", businessId] });
+      queryClient.invalidateQueries({ queryKey: ["digital-twin", businessId] });
       toast.success("Import removed.");
     },
     onError: (error: Error) => toast.error(error.message || "Could not remove that import."),
@@ -327,6 +331,7 @@ function FinancialData() {
     setLastResult(null);
     await queryClient.cancelQueries({ queryKey: ["demo-business"] });
     queryClient.removeQueries({ queryKey: ["demo-business"] });
+    queryClient.removeQueries({ queryKey: ["digital-twin"] });
     if (realBusinessId) {
       await queryClient.invalidateQueries({ queryKey: ["summary", realBusinessId] });
     }
@@ -735,6 +740,13 @@ function FinancialData() {
           )}
         </CardContent>
       </Card>
+
+      <FinancialStatePanel
+        businessId={businessId}
+        workspaceLabel={demoMode ? "demo business" : "real business"}
+      />
+
+
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>
