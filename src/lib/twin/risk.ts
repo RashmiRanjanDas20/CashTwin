@@ -7,6 +7,7 @@
  * explicitly reported as unavailable.
  */
 
+import { formatDate, inr } from "@/lib/format";
 import { MIN_PAYMENT_SAMPLES, type TwinState } from "./engine";
 
 export type Level = "low" | "medium" | "high" | "unknown";
@@ -193,7 +194,7 @@ export function buildConcentrationRisk(twin: TwinState): ConcentrationRisk {
     customers,
     explanation:
       `${top.customerName} holds ${top.share}% of your ${customers.length > 1 ? "outstanding receivables" : "single outstanding receivable"}` +
-      ` (${top.amount.toLocaleString("en-IN")} of ${total.toLocaleString("en-IN")}).` +
+      ` (${inr(top.amount)} of ${inr(total)}).` +
       (level === "high"
         ? " A single late payment from this customer would move your cash position materially."
         : level === "medium"
@@ -311,8 +312,8 @@ export function buildLiquidityRisk(forecast: ForecastResult): LiquidityRisk {
     lowest: forecast.lowest,
     threshold: forecast.threshold,
     explanation: hasGap
-      ? `Projected cash falls to ${forecast.gapBalance?.toLocaleString("en-IN")} on ${forecast.gapDate}, which is ${forecast.shortfall?.toLocaleString("en-IN")} below your safe-cash threshold of ${forecast.threshold.value.toLocaleString("en-IN")}. The projection stays below the threshold on ${forecast.daysBelowThreshold} day(s) of the horizon.`
-      : `Projected cash stays above your safe-cash threshold of ${forecast.threshold.value.toLocaleString("en-IN")} for the whole ${forecast.horizonDays}-day horizon. The lowest point is ${forecast.lowest?.balance.toLocaleString("en-IN")} on ${forecast.lowest?.date}.`,
+      ? `Projected cash falls to ${inr(forecast.gapBalance ?? 0)} on ${formatDate(forecast.gapDate)}, which is ${inr(forecast.shortfall ?? 0)} below your safe-cash threshold of ${inr(forecast.threshold.value)}. The projection stays below the threshold on ${forecast.daysBelowThreshold} day(s) of the horizon.`
+      : `Projected cash stays above your safe-cash threshold of ${inr(forecast.threshold.value)} for the whole ${forecast.horizonDays}-day horizon. The lowest point is ${inr(forecast.lowest?.balance ?? 0)} on ${formatDate(forecast.lowest?.date ?? null)}.`,
   };
 }
 
@@ -349,8 +350,8 @@ export function buildShockTolerance(twin: TwinState, forecast: ForecastResult): 
     lowest,
     breaksThreshold: breaks,
     explanation: breaks
-      ? `If expected inflows arrived 15% lower, projected cash would drop to ${lowest?.balance.toLocaleString("en-IN")} on ${lowest?.date} — below the safe-cash threshold.`
-      : `Even with expected inflows 15% lower, projected cash stays above the safe-cash threshold (low point ${lowest?.balance.toLocaleString("en-IN")} on ${lowest?.date}).`,
+      ? `If expected inflows arrived 15% lower, projected cash would drop to ${inr(lowest?.balance ?? 0)} on ${formatDate(lowest?.date ?? null)} — below the safe-cash threshold.`
+      : `Even with expected inflows 15% lower, projected cash stays above the safe-cash threshold (low point ${inr(lowest?.balance ?? 0)} on ${formatDate(lowest?.date ?? null)}).`,
   };
 }
 
@@ -394,7 +395,7 @@ export function buildResilienceScore(
       label: "Liquidity buffer",
       weight: 30,
       score: scale(ratio, 2, 0.5),
-      detail: `Lowest projected cash ${forecast.lowest.balance.toLocaleString("en-IN")} vs threshold ${t.toLocaleString("en-IN")} (${t > 0 ? Math.round(ratio * 100) : "—"}%).`,
+      detail: `Lowest projected cash ${inr(forecast.lowest.balance)} vs threshold ${inr(t)} (${t > 0 ? Math.round(ratio * 100) : "—"}%).`,
     });
   } else {
     missing.push("Starting cash balance is required for the liquidity-buffer factor.");
@@ -441,7 +442,7 @@ export function buildResilienceScore(
       weight: 20,
       score: round2(score),
       detail: liquidity.hasGap
-        ? `Gap projected on ${liquidity.gapDate} (in ${liquidity.daysToGap} day(s)).`
+        ? `Gap projected on ${formatDate(liquidity.gapDate)} (in ${liquidity.daysToGap} day(s)).`
         : "No projected shortfall within the horizon.",
     });
   } else {
