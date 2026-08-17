@@ -5,7 +5,7 @@ import { Menu, Sparkles, LogOut, User } from "lucide-react";
 import { navGroups } from "@/config/navigation";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import { clearDemoMode } from "@/lib/demo-mode";
+import { clearDemoMode, useDemoMode } from "@/lib/demo-mode";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -100,6 +100,7 @@ function UserMenu() {
 
   return (
     <div className="flex items-center gap-2">
+      <DemoBadge />
       <span className="hidden max-w-[12rem] truncate text-xs text-muted-foreground sm:inline">
         <User className="mr-1 inline size-3" />
         {email ?? "Guest"}
@@ -108,6 +109,16 @@ function UserMenu() {
         <LogOut className="size-4" />
       </Button>
     </div>
+  );
+}
+
+function DemoBadge() {
+  const { demoMode } = useDemoMode();
+  if (!demoMode) return null;
+  return (
+    <Badge variant="secondary" className="shrink-0" title="Sample data — your real business is untouched">
+      Demo business
+    </Badge>
   );
 }
 
