@@ -34,7 +34,7 @@ export async function computeDigitalTwin(
   const [business, customers, invoices, receivables, expenses, payments] = await Promise.all([
     supabase
       .from("businesses")
-      .select("id, name, currency, is_demo, opening_cash, opening_cash_date")
+      .select("id, name, currency, is_demo, opening_cash, opening_cash_date, safe_cash_threshold")
       .eq("id", businessId)
       .maybeSingle(),
     supabase.from("customers").select("id, name, payment_terms_days").eq("business_id", businessId),
@@ -68,6 +68,10 @@ export async function computeDigitalTwin(
         ? null
         : Number(business.data.opening_cash),
     openingCashDate: (business.data.opening_cash_date as string | null) ?? null,
+    safeCashThreshold:
+      business.data.safe_cash_threshold === null || business.data.safe_cash_threshold === undefined
+        ? null
+        : Number(business.data.safe_cash_threshold),
     customers: (customers.data ?? []).map((c: any) => ({
       id: c.id,
       name: c.name,
@@ -132,4 +136,19 @@ export async function saveOpeningCash(
     })
     .eq("id", businessId);
   if (error) throw new Error("Could not save the starting cash balance.");
+}
+
+/** Stores (or clears) the confirmed minimum safe-cash threshold for a business. */
+export async function saveSafeCashThreshold(
+  supabase: Client,
+  userId: string,
+  businessId: string,
+  threshold: number | null,
+) {
+  await assertMember(supabase, userId, businessId);
+  const { error } = await supabase
+    .from("businesses")
+    .update({ safe_cash_threshold: threshold })
+    .eq("id", businessId);
+  if (error) throw new Error("Could not save the safe-cash threshold.");
 }

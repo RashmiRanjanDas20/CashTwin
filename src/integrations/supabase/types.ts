@@ -64,6 +64,7 @@ export type Database = {
           opening_cash: number | null
           opening_cash_date: string | null
           owner_id: string
+          safe_cash_threshold: number | null
           updated_at: string
         }
         Insert: {
@@ -80,6 +81,7 @@ export type Database = {
           opening_cash?: number | null
           opening_cash_date?: string | null
           owner_id: string
+          safe_cash_threshold?: number | null
           updated_at?: string
         }
         Update: {
@@ -96,6 +98,7 @@ export type Database = {
           opening_cash?: number | null
           opening_cash_date?: string | null
           owner_id?: string
+          safe_cash_threshold?: number | null
           updated_at?: string
         }
         Relationships: []

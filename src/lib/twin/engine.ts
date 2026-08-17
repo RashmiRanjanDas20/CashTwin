@@ -55,6 +55,8 @@ export type TwinInput = {
   horizonDays: number;
   openingCash: number | null;
   openingCashDate: string | null;
+  /** Confirmed minimum safe-cash threshold, when the business has configured one. */
+  safeCashThreshold?: number | null;
   customers: TwinCustomer[];
   invoices: TwinInvoice[];
   receivables: TwinReceivable[];
@@ -565,6 +567,10 @@ export function buildDigitalTwin(input: TwinInput) {
           reason: "No confirmed starting cash balance for this business.",
         } as Availability<number>),
     startingCashDate: input.openingCashDate,
+    safeCashThreshold:
+      input.safeCashThreshold === null || input.safeCashThreshold === undefined
+        ? null
+        : round2(input.safeCashThreshold),
     receivables,
     inflows: {
       expectedTotal: expectedInflows,
