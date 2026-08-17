@@ -16,6 +16,7 @@ export const UNIFIED_COLUMNS = [
   "amount",
   "issue_date",
   "due_date",
+  "next_due_date",
   "expected_date",
   "payment_date",
   "status",
@@ -40,7 +41,8 @@ export const COLUMN_ALIASES: Record<UnifiedColumn, string[]> = {
   description: ["particulars", "expense_name", "name", "details"],
   amount: ["value", "amount_inr", "amount_rs"],
   issue_date: ["invoice_date"],
-  due_date: ["expense_date", "next_due_date"],
+  due_date: [],
+  next_due_date: ["expense_date", "expense_due_date", "schedule_date"],
   expected_date: ["expected_payment_date"],
   payment_date: ["paid_date", "actual_payment_date"],
   status: ["state"],
@@ -102,7 +104,7 @@ const FIELD_SOURCES: Record<DatasetKey, Record<string, UnifiedColumn>> = {
     amount: "amount",
     frequency: "frequency",
     category: "category",
-    next_due_date: "due_date",
+    next_due_date: "next_due_date",
     is_active: "is_active",
   },
   payments: {
@@ -114,6 +116,14 @@ const FIELD_SOURCES: Record<DatasetKey, Record<string, UnifiedColumn>> = {
     direction: "direction",
     description: "description",
   },
+};
+
+/**
+ * When a dedicated column is absent from the uploaded file, fall back to a
+ * compatible one (keeps older single-`due_date` templates importable).
+ */
+const FIELD_FALLBACKS: Partial<Record<DatasetKey, Record<string, UnifiedColumn>>> = {
+  expenses: { next_due_date: "due_date" },
 };
 
 export type UnifiedParseResult = {
@@ -168,7 +178,10 @@ export function parseUnified(headers: string[], rawRows: string[][]): UnifiedPar
     }
     const row = emptyRow(dataset);
     for (const [field, column] of Object.entries(FIELD_SOURCES[dataset])) {
-      const idx = indexByColumn.get(column);
+      const fallback = FIELD_FALLBACKS[dataset]?.[field];
+      const idx =
+        indexByColumn.get(column) ??
+        (fallback !== undefined ? indexByColumn.get(fallback) : undefined);
       if (idx !== undefined) row[field] = (cells[idx] ?? "").trim();
     }
     byDataset[dataset].push(row);
