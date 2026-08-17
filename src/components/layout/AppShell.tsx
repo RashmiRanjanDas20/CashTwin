@@ -5,6 +5,7 @@ import { Menu, Sparkles, LogOut, User } from "lucide-react";
 import { navGroups } from "@/config/navigation";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { clearDemoMode } from "@/lib/demo-mode";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -89,6 +90,7 @@ function UserMenu() {
 
   const signOut = async () => {
     const { error } = await supabase.auth.signOut();
+    clearDemoMode();
     if (error) {
       toast.error(error.message);
       return;
