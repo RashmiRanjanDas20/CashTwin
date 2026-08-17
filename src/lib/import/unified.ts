@@ -1,5 +1,12 @@
 import { normalizeHeader } from "./csv";
-import { DATASET_ORDER, emptyRow, type DatasetKey, type ImportRow } from "./datasets";
+import {
+  DATASET_ORDER,
+  DATASETS,
+  emptyRow,
+  normalizeSelectValue,
+  type DatasetKey,
+  type ImportRow,
+} from "./datasets";
 import { buildDemoRows } from "./demo";
 
 /** Single unified CSV column set — one template covers all five record types. */
@@ -182,7 +189,12 @@ export function parseUnified(headers: string[], rawRows: string[][]): UnifiedPar
       const idx =
         indexByColumn.get(column) ??
         (fallback !== undefined ? indexByColumn.get(fallback) : undefined);
-      if (idx !== undefined) row[field] = (cells[idx] ?? "").trim();
+      if (idx === undefined) continue;
+      const raw = (cells[idx] ?? "").trim();
+      const spec = DATASETS[dataset].fields.find((f) => f.key === field);
+      // Dropdown-backed values are canonicalised at parse time so the review
+      // dropdown shows — and confirm persists — exactly one vocabulary.
+      row[field] = raw && spec?.type === "select" ? normalizeSelectValue(field, raw) : raw;
     }
     byDataset[dataset].push(row);
   });

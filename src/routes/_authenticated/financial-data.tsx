@@ -55,12 +55,7 @@ import {
   type DatasetKey,
   type ImportRow,
 } from "@/lib/import/datasets";
-import {
-  UNIFIED_COLUMNS,
-  buildTemplateCsvRows,
-  emptyByDataset,
-  parseUnified,
-} from "@/lib/import/unified";
+import { UNIFIED_COLUMNS, emptyByDataset, parseUnified } from "@/lib/import/unified";
 import { FinancialStatePanel } from "@/components/twin/FinancialStatePanel";
 import {
   commitImport,
@@ -114,6 +109,7 @@ function FinancialData() {
   const [showOnlyIssues, setShowOnlyIssues] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<{ inserted: number; updated: number } | null>(null);
+  const [buildingTemplate, setBuildingTemplate] = useState(false);
 
   const workspace = useQuery({
     queryKey: ["workspace"],
@@ -230,14 +226,33 @@ function FinancialData() {
   }
 
   function loadFile(file: File) {
-    if (!/\.csv$/i.test(file.name) && file.type !== "text/csv") {
-      toast.error("Only .csv files are supported.");
+    const isXlsx = /\.xlsx$/i.test(file.name);
+    if (!isXlsx && !/\.csv$/i.test(file.name) && file.type !== "text/csv") {
+      toast.error("Only .xlsx or .csv files are supported.");
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
       toast.error("That file is larger than 2 MB. Split it into smaller files.");
       return;
     }
+
+    if (isXlsx) {
+      void (async () => {
+        try {
+          const { readWorkbook } = await import("@/lib/import/template");
+          const table = await readWorkbook(file);
+          if (table.headers.length === 0 || table.rows.length === 0) {
+            toast.error("No records found — the Data sheet looks empty.");
+            return;
+          }
+          loadTable(table.headers, table.rows, file.name);
+        } catch {
+          toast.error("That Excel file could not be read.");
+        }
+      })();
+      return;
+    }
+
     const reader = new FileReader();
     reader.onerror = () => toast.error("We couldn't read that file.");
     reader.onload = () => {
@@ -255,16 +270,32 @@ function FinancialData() {
     reader.readAsText(file);
   }
 
-  function downloadTemplate() {
-    const csv = toCsv([...UNIFIED_COLUMNS], buildTemplateCsvRows());
-    const blob = new Blob([csv], { type: "text/csv" });
+  function saveBlob(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "cashtwin-financial-data-template.csv";
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
   }
+
+  async function downloadXlsxTemplate() {
+    setBuildingTemplate(true);
+    try {
+      const { buildTemplateWorkbook } = await import("@/lib/import/template");
+      saveBlob(await buildTemplateWorkbook(), "cashtwin-financial-data-template.xlsx");
+    } catch {
+      toast.error("Could not build the Excel template. Use the CSV template instead.");
+    } finally {
+      setBuildingTemplate(false);
+    }
+  }
+
+  function downloadCsvTemplate() {
+    // Headers only — a blank sheet, so nothing illustrative can be imported by accident.
+    saveBlob(new Blob([toCsv([...UNIFIED_COLUMNS], [])], { type: "text/csv" }), "cashtwin-financial-data-template.csv");
+  }
+
 
   const commitMutation = useMutation({
     mutationFn: async () => {
@@ -439,12 +470,28 @@ function FinancialData() {
               <CardDescription className="mt-1">
                 One template covers customers, invoices, receivables, expenses and payment history.
                 The <code className="font-mono text-xs">record_type</code> column decides where each
-                row belongs.
+                row belongs. The Excel template has dropdowns for every status, recurrence and
+                direction field, plus an Instructions sheet; CSV uploads remain fully supported.
               </CardDescription>
             </div>
-            <Button size="sm" variant="secondary" onClick={downloadTemplate}>
-              <Download className="mr-1.5 size-4" /> CashTwin CSV template
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={downloadXlsxTemplate}
+                disabled={buildingTemplate}
+              >
+                {buildingTemplate ? (
+                  <Loader2 className="mr-1.5 size-4 animate-spin" />
+                ) : (
+                  <Download className="mr-1.5 size-4" />
+                )}
+                Excel template (.xlsx)
+              </Button>
+              <Button size="sm" variant="ghost" onClick={downloadCsvTemplate}>
+                <Download className="mr-1.5 size-4" /> Blank CSV
+              </Button>
+            </div>
           </div>
         </CardHeader>
 
@@ -477,20 +524,20 @@ function FinancialData() {
                 </div>
               ) : null}
               <FileSpreadsheet className="size-8 text-muted-foreground" aria-hidden />
-              <p className="mt-3 text-sm font-medium">Drop your CashTwin CSV here</p>
+              <p className="mt-3 text-sm font-medium">Drop your CashTwin .xlsx or .csv here</p>
               <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                CSV only, up to 2 MB. Headers are matched deterministically — download the template
-                if you're unsure of the columns.
+Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — download the
+                template if you're unsure of the columns.
               </p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 <Button size="sm" onClick={() => fileInputRef.current?.click()}>
-                  <Upload className="mr-1.5 size-4" /> Choose CSV
+                  <Upload className="mr-1.5 size-4" /> Choose file
                 </Button>
               </div>
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".csv,text/csv"
+                accept=".xlsx,.csv,text/csv"
                 className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];

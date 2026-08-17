@@ -79,8 +79,9 @@ export const DATASETS: Record<DatasetKey, DatasetSpec> = {
         key: "status",
         label: "Status",
         type: "select",
-        options: ["pending", "partially_received", "received", "written_off"],
+        options: ["outstanding", "partially_paid", "paid", "written_off"],
       },
+
       { key: "notes", label: "Notes", type: "text" },
     ],
   },
@@ -210,6 +211,43 @@ export function normalizeFrequency(raw: string): string {
   return map[value] ?? value;
 }
 
+/**
+ * Canonical status vocabulary. Spreadsheet synonyms ("pending", "received")
+ * are mapped onto the exact values the CashTwin UI and engine use, so a value
+ * is never silently stored as something the app does not understand.
+ */
+const STATUS_ALIASES: Record<string, string> = {
+  pending: "outstanding",
+  open: "outstanding",
+  unpaid: "outstanding",
+  due: "outstanding",
+  partially_received: "partially_paid",
+  part_paid: "partially_paid",
+  partial: "partially_paid",
+  received: "paid",
+  settled: "paid",
+  cleared: "paid",
+  past_due: "overdue",
+  late: "overdue",
+  writeoff: "written_off",
+  write_off: "written_off",
+  bad_debt: "written_off",
+};
+
+export function normalizeStatus(raw: string): string {
+  const value = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return STATUS_ALIASES[value] ?? value;
+}
+
+/** Canonicalises any dropdown-backed value for a given field key. */
+export function normalizeSelectValue(fieldKey: string, raw: string): string {
+  if (fieldKey === "frequency") return normalizeFrequency(raw);
+  if (fieldKey === "status") return normalizeStatus(raw);
+  return raw.trim().toLowerCase();
+}
+
+
+
 export function emptyRow(dataset: DatasetKey): ImportRow {
   const row: ImportRow = {};
   for (const f of DATASETS[dataset].fields) row[f.key] = "";
@@ -255,12 +293,17 @@ export function validateRows(
       }
 
       if (field.type === "select" && field.options) {
-        const normalized =
-          field.key === "frequency" ? normalizeFrequency(raw) : raw.toLowerCase();
+        const normalized = normalizeSelectValue(field.key, raw);
         if (!field.options.includes(normalized)) {
-          push(field.key, `Must be one of: ${field.options.join(", ")}.`);
+          push(
+            field.key,
+            `"${raw}" is not a supported ${field.label.toLowerCase()}. Valid options: ${field.options.join(", ")}.`,
+          );
+        } else if (normalized !== raw.trim().toLowerCase()) {
+          push(field.key, `Read as "${normalized}".`, "warning");
         }
       }
+
     }
 
     if (dataset === "customers") {

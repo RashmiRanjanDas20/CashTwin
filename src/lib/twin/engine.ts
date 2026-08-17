@@ -129,7 +129,7 @@ function normalizeFrequency(raw: string): string {
 }
 
 const SETTLED_INVOICE = new Set(["paid", "cancelled", "written_off"]);
-const SETTLED_RECEIVABLE = new Set(["received", "written_off", "cancelled"]);
+const SETTLED_RECEIVABLE = new Set(["paid", "received", "written_off", "cancelled"]);
 
 /** Minimum samples before a payment-behaviour metric is considered meaningful. */
 export const MIN_PAYMENT_SAMPLES = 5;
