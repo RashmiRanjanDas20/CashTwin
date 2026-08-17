@@ -91,7 +91,7 @@ export function buildDemoRows(dataset: DatasetKey, today = new Date()): ImportRo
       frequency,
       category,
       next_due_date: iso(base, day),
-      is_active: frequency === "one_time" ? "false" : "true",
+      is_active: "true",
     }));
   }
 
