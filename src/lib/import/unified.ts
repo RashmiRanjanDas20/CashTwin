@@ -16,6 +16,7 @@ export const UNIFIED_COLUMNS = [
   "amount",
   "issue_date",
   "due_date",
+  "next_due_date",
   "expected_date",
   "payment_date",
   "status",
