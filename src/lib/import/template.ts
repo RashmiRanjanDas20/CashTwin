@@ -29,6 +29,8 @@ export const ALLOWED = {
 
 const ALL_STATUSES = [...new Set([...ALLOWED.invoiceStatus, ...ALLOWED.receivableStatus])];
 
+/** Column guidance rendered on the Instructions sheet (kept out of cell comments,
+ * which some spreadsheet apps rewrite in ways other readers cannot parse). */
 const COLUMN_NOTES: Partial<Record<UnifiedColumn, string>> = {
   record_type: "customer | invoice | receivable | expense | payment",
   customer_name: "Required for customer, invoice and receivable rows. Must match a customer row.",
@@ -85,6 +87,8 @@ const INSTRUCTIONS: string[][] = [
   ["", "The corrected value — not the original file value — is what CashTwin stores and forecasts."],
   [],
   ["Note", "The Examples sheet is illustrative only. It is never imported."],
+  [],
+  ["Column guide"],
 ];
 
 /** Builds the customer-facing .xlsx template: blank Data sheet + Instructions + Examples. */
@@ -96,7 +100,11 @@ export async function buildTemplateWorkbook(): Promise<Blob> {
 
   const info = wb.addWorksheet("Instructions");
   info.columns = [{ width: 22 }, { width: 110 }];
-  INSTRUCTIONS.forEach((row) => {
+  const rows = [
+    ...INSTRUCTIONS,
+    ...UNIFIED_COLUMNS.map((c) => [c, COLUMN_NOTES[c] ?? "Optional."]),
+  ];
+  rows.forEach((row) => {
     const added = info.addRow(row);
     if (row.length === 1 && row[0]) added.font = { bold: true, size: 12 };
   });
@@ -115,8 +123,6 @@ export async function buildTemplateWorkbook(): Promise<Blob> {
       fgColor: { argb: required ? "FFDCE9FB" : "FFF1F1F1" },
     };
     cell.border = { bottom: { style: "thin", color: { argb: "FFBFBFBF" } } };
-    const note = COLUMN_NOTES[column];
-    if (note) cell.note = `${required ? "Required for some record types. " : "Optional. "}${note}`;
   });
   data.views = [{ state: "frozen", ySplit: 1 }];
 
