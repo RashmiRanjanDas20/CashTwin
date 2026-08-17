@@ -358,7 +358,10 @@ export function buildShockTolerance(twin: TwinState, forecast: ForecastResult): 
 export type ResilienceFactor = {
   key: string;
   label: string;
+  /** Base (design) weight of the factor, out of 100. */
   weight: number;
+  /** Weight actually applied after normalising across available factors. */
+  effectiveWeight: number | null;
   score: number | null;
   detail: string;
 };
@@ -368,9 +371,15 @@ export type ResilienceScore = {
   score: number | null;
   band: "strong" | "moderate" | "fragile" | "unknown";
   factors: ResilienceFactor[];
+  /** Sum of base weights of the factors actually used. */
+  appliedBaseWeight: number;
+  /** True when excluded factors forced a re-weighting to 100%. */
+  normalized: boolean;
+  weightingNote: string;
   disclaimer: string;
   missing: string[];
 };
+
 
 export const RESILIENCE_DISCLAIMER =
   "Planning/resilience indicator — not a credit score, creditworthiness score or lending decision.";
