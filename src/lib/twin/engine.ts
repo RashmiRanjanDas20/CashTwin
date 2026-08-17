@@ -390,9 +390,10 @@ export function buildDigitalTwin(input: TwinInput) {
   let recurringMonthly = 0;
 
   for (const e of input.expenses) {
-    if (!e.is_active) continue;
     const amount = Number(e.amount) || 0;
-    const freq = (e.frequency ?? "").toLowerCase();
+    const freq = normalizeFrequency(e.frequency ?? "");
+    // `is_active` only switches recurrence off; a dated one-off outflow still happens.
+    if (!e.is_active && recurringFrequencies.has(freq)) continue;
     const start = toDate(e.next_due_date);
     if (!start) {
       expensesWithoutDate++;
