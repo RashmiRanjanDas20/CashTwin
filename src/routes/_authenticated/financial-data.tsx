@@ -230,14 +230,33 @@ function FinancialData() {
   }
 
   function loadFile(file: File) {
-    if (!/\.csv$/i.test(file.name) && file.type !== "text/csv") {
-      toast.error("Only .csv files are supported.");
+    const isXlsx = /\.xlsx$/i.test(file.name);
+    if (!isXlsx && !/\.csv$/i.test(file.name) && file.type !== "text/csv") {
+      toast.error("Only .xlsx or .csv files are supported.");
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
       toast.error("That file is larger than 2 MB. Split it into smaller files.");
       return;
     }
+
+    if (isXlsx) {
+      void (async () => {
+        try {
+          const { readWorkbook } = await import("@/lib/import/template");
+          const table = await readWorkbook(file);
+          if (table.headers.length === 0 || table.rows.length === 0) {
+            toast.error("No records found — the Data sheet looks empty.");
+            return;
+          }
+          loadTable(table.headers, table.rows, file.name);
+        } catch {
+          toast.error("That Excel file could not be read.");
+        }
+      })();
+      return;
+    }
+
     const reader = new FileReader();
     reader.onerror = () => toast.error("We couldn't read that file.");
     reader.onload = () => {
@@ -255,16 +274,32 @@ function FinancialData() {
     reader.readAsText(file);
   }
 
-  function downloadTemplate() {
-    const csv = toCsv([...UNIFIED_COLUMNS], buildTemplateCsvRows());
-    const blob = new Blob([csv], { type: "text/csv" });
+  function saveBlob(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "cashtwin-financial-data-template.csv";
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
   }
+
+  async function downloadXlsxTemplate() {
+    setBuildingTemplate(true);
+    try {
+      const { buildTemplateWorkbook } = await import("@/lib/import/template");
+      saveBlob(await buildTemplateWorkbook(), "cashtwin-financial-data-template.xlsx");
+    } catch {
+      toast.error("Could not build the Excel template. Use the CSV template instead.");
+    } finally {
+      setBuildingTemplate(false);
+    }
+  }
+
+  function downloadCsvTemplate() {
+    // Headers only — a blank sheet, so nothing illustrative can be imported by accident.
+    saveBlob(new Blob([toCsv([...UNIFIED_COLUMNS], [])], { type: "text/csv" }), "cashtwin-financial-data-template.csv");
+  }
+
 
   const commitMutation = useMutation({
     mutationFn: async () => {
