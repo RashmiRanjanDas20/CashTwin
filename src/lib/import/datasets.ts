@@ -224,8 +224,12 @@ export function validateRows(
         push(field.key, `"${raw}" is not a valid date. Use YYYY-MM-DD or DD/MM/YYYY.`);
       }
 
-      if (field.type === "select" && field.options && !field.options.includes(raw.toLowerCase())) {
-        push(field.key, `Must be one of: ${field.options.join(", ")}.`);
+      if (field.type === "select" && field.options) {
+        const normalized =
+          field.key === "frequency" ? normalizeFrequency(raw) : raw.toLowerCase();
+        if (!field.options.includes(normalized)) {
+          push(field.key, `Must be one of: ${field.options.join(", ")}.`);
+        }
       }
     }
 
