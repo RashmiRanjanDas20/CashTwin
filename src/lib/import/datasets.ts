@@ -285,12 +285,17 @@ export function validateRows(
       }
 
       if (field.type === "select" && field.options) {
-        const normalized =
-          field.key === "frequency" ? normalizeFrequency(raw) : raw.toLowerCase();
+        const normalized = normalizeSelectValue(field.key, raw);
         if (!field.options.includes(normalized)) {
-          push(field.key, `Must be one of: ${field.options.join(", ")}.`);
+          push(
+            field.key,
+            `"${raw}" is not a supported ${field.label.toLowerCase()}. Valid options: ${field.options.join(", ")}.`,
+          );
+        } else if (normalized !== raw.trim().toLowerCase()) {
+          push(field.key, `Read as "${normalized}".`, "warning");
         }
       }
+
     }
 
     if (dataset === "customers") {
