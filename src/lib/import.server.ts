@@ -98,7 +98,15 @@ export async function ensureDemoBusiness(supabase: Client, userId: string, reloa
     await clearBusinessData(supabase, demo.id, true);
     const { buildUnifiedDemo } = await import("./import/unified");
     await commitUnified(supabase, userId, demo.id, "Standard demo dataset", buildUnifiedDemo());
-    // Starting cash is an imported input of the demo dataset, not a calculated value.
+  }
+
+  // Starting cash is a declared input of the demo dataset, not a calculated value.
+  const { data: cashRow } = await supabase
+    .from("businesses")
+    .select("opening_cash")
+    .eq("id", demo.id)
+    .maybeSingle();
+  if (cashRow && (cashRow as { opening_cash: number | null }).opening_cash === null) {
     await supabase
       .from("businesses")
       .update({ opening_cash: 840000, opening_cash_date: new Date().toISOString().slice(0, 10) })
