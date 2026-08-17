@@ -497,7 +497,11 @@ export function buildResilienceScore(
   for (const f of usable) {
     f.effectiveWeight = round2((f.weight / totalWeight) * 100);
   }
-  const score = Math.round(usable.reduce((t, f) => t + f.score! * f.effectiveWeight!, 0) / 100);
+  // Final score is computed from the displayed (rounded) factor scores so the
+  // headline number reconciles with the weights and values shown on the Risk page.
+  const score = Math.round(
+    usable.reduce((t, f) => t + Math.round(f.score!) * f.effectiveWeight!, 0) / 100,
+  );
   const normalized = totalWeight !== 100;
   return {
     available: true,
