@@ -403,6 +403,7 @@ export function buildResilienceScore(
       key: "buffer",
       label: "Liquidity buffer",
       weight: 30,
+      effectiveWeight: null,
       score: scale(ratio, 2, 0.5),
       detail: `Lowest projected cash ${inr(forecast.lowest.balance)} vs threshold ${inr(t)} (${t > 0 ? Math.round(ratio * 100) : "—"}%).`,
     });
@@ -416,6 +417,7 @@ export function buildResilienceScore(
       key: "concentration",
       label: "Customer concentration",
       weight: 20,
+      effectiveWeight: null,
       score: scale(concentration.topShare!, 20, 60),
       detail: `Largest customer holds ${concentration.topShare}% of outstanding receivables.`,
     });
@@ -431,6 +433,7 @@ export function buildResilienceScore(
       key: "reliability",
       label: "Payment reliability",
       weight: 20,
+      effectiveWeight: null,
       score: round2(delayScore * 0.6 + onTimeScore * 0.4),
       detail: `Average delay ${delayed.averageDelayDays} day(s); ${delayed.onTimeCount}/${delayed.sampleCount} payments on time.`,
     });
@@ -449,6 +452,7 @@ export function buildResilienceScore(
       key: "gap",
       label: "Projected liquidity gap",
       weight: 20,
+      effectiveWeight: null,
       score: round2(score),
       detail: liquidity.hasGap
         ? `Gap projected on ${formatDate(liquidity.gapDate)} (in ${liquidity.daysToGap} day(s)).`
@@ -466,6 +470,7 @@ export function buildResilienceScore(
       key: "shock",
       label: "Shock tolerance",
       weight: 10,
+      effectiveWeight: null,
       score: scale(ratio, 1.5, 0.25),
       detail: shock.explanation,
     });
