@@ -239,6 +239,14 @@ export function normalizeStatus(raw: string): string {
   return STATUS_ALIASES[value] ?? value;
 }
 
+/** Canonicalises any dropdown-backed value for a given field key. */
+export function normalizeSelectValue(fieldKey: string, raw: string): string {
+  if (fieldKey === "frequency") return normalizeFrequency(raw);
+  if (fieldKey === "status") return normalizeStatus(raw);
+  return raw.trim().toLowerCase();
+}
+
+
 
 export function emptyRow(dataset: DatasetKey): ImportRow {
   const row: ImportRow = {};
