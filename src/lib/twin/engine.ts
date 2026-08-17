@@ -114,6 +114,18 @@ function median(values: number[]): number | null {
   return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
 }
 
+/** Canonical recurrence label; keeps stored variants ("one-time", "once") deterministic. */
+function normalizeFrequency(raw: string): string {
+  const value = String(raw ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (["one_time", "onetime", "once", "one_off", "oneoff", "single", "adhoc", "ad_hoc"].includes(value))
+    return "one_time";
+  if (["week", "weekly"].includes(value)) return "weekly";
+  if (["month", "monthly"].includes(value)) return "monthly";
+  if (["quarter", "quarterly"].includes(value)) return "quarterly";
+  if (["year", "yearly", "annual", "annually"].includes(value)) return "yearly";
+  return value;
+}
+
 const SETTLED_INVOICE = new Set(["paid", "cancelled", "written_off"]);
 const SETTLED_RECEIVABLE = new Set(["received", "written_off", "cancelled"]);
 
