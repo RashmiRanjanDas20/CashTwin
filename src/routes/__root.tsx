@@ -139,12 +139,18 @@ function RootComponent() {
 
   useEffect(() => {
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        // Drop every cached/authenticated query so nothing refetches tokenless.
+        queryClient.cancelQueries();
+        queryClient.clear();
+      }
       if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
         router.invalidate();
       }
     });
     return () => listener.subscription.unsubscribe();
-  }, [router]);
+  }, [router, queryClient]);
+
 
   return (
     <QueryClientProvider client={queryClient}>

@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { supabase } from "@/integrations/supabase/client";
+
 import {
   Upload,
   FileSpreadsheet,
@@ -112,7 +114,17 @@ function FinancialData() {
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<{ inserted: number; updated: number } | null>(null);
 
-  const workspace = useQuery({ queryKey: ["workspace"], queryFn: () => fetchWorkspace() });
+  const workspace = useQuery({
+    queryKey: ["workspace"],
+    queryFn: async () => {
+      // Guard against a tokenless call while the session is gone/being restored.
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) throw new Error("Not signed in.");
+      return fetchWorkspace();
+    },
+    retry: false,
+  });
+
 
   const demoQuery = useQuery({
     queryKey: ["demo-business"],
