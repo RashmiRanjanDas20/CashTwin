@@ -485,19 +485,32 @@ export function buildResilienceScore(
       score: null,
       band: "unknown",
       factors,
+      appliedBaseWeight: 0,
+      normalized: false,
+      weightingNote: "No factor could be calculated from your confirmed data.",
       disclaimer: RESILIENCE_DISCLAIMER,
       missing,
     };
   }
 
   const totalWeight = usable.reduce((t, f) => t + f.weight, 0);
-  const score = Math.round(usable.reduce((t, f) => t + f.score! * f.weight, 0) / totalWeight);
+  for (const f of usable) {
+    f.effectiveWeight = round2((f.weight / totalWeight) * 100);
+  }
+  const score = Math.round(usable.reduce((t, f) => t + f.score! * f.effectiveWeight!, 0) / 100);
+  const normalized = totalWeight !== 100;
   return {
     available: true,
     score,
     band: score >= 70 ? "strong" : score >= 45 ? "moderate" : "fragile",
     factors,
+    appliedBaseWeight: totalWeight,
+    normalized,
+    weightingNote: normalized
+      ? `Score uses only the ${usable.length} factor(s) available from your confirmed data (${totalWeight}% of the full weighting). Their weights are re-scaled to 100% — the applied weight is shown next to each factor.`
+      : "All factors are available, so the design weights apply unchanged.",
     disclaimer: RESILIENCE_DISCLAIMER,
+
     missing,
   };
 }
