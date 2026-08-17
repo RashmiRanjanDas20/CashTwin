@@ -29,9 +29,15 @@ export function useActiveTwin(horizonDays = 90) {
 
   const demoQuery = useQuery({
     queryKey: ["demo-business"],
-    queryFn: () => enterDemo({ data: { reload: false } }),
+    queryFn: async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) throw new Error("Not signed in.");
+      return enterDemo({ data: { reload: false } });
+    },
     enabled: demoMode,
+    retry: false,
   });
+
 
   const activeBusiness = demoMode ? (demoQuery.data ?? null) : (workspace.data?.real ?? null);
   const businessId = activeBusiness?.id ?? null;
