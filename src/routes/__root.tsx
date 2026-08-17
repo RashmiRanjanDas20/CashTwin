@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AppShell } from "@/components/layout/AppShell";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { DemoModeProvider } from "@/lib/demo-mode";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -154,16 +155,18 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider delayDuration={200}>
-        {isPublicPage ? (
-          <Outlet />
-        ) : (
-          <AppShell>
+      <DemoModeProvider>
+        <TooltipProvider delayDuration={200}>
+          {isPublicPage ? (
             <Outlet />
-          </AppShell>
-        )}
-        <Toaster />
-      </TooltipProvider>
+          ) : (
+            <AppShell>
+              <Outlet />
+            </AppShell>
+          )}
+          <Toaster />
+        </TooltipProvider>
+      </DemoModeProvider>
     </QueryClientProvider>
   );
 }

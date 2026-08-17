@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { useDemoMode } from "@/lib/demo-mode";
 
 import {
   Upload,
@@ -102,7 +103,7 @@ function FinancialData() {
   const removeBatch = useServerFn(removeImportBatch);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [demoMode, setDemoMode] = useState(false);
+  const { demoMode, enableDemoMode, disableDemoMode } = useDemoMode();
   const [review, setReview] = useState<ByDataset | null>(null);
   const [activeTab, setActiveTab] = useState<DatasetKey>("customers");
   const [sourceName, setSourceName] = useState<string>("");
@@ -314,7 +315,7 @@ function FinancialData() {
     onSuccess: (business, reload) => {
       resetReview();
       setLastResult(null);
-      setDemoMode(true);
+      enableDemoMode();
       queryClient.setQueryData(["demo-business"], business);
       queryClient.invalidateQueries({ queryKey: ["summary", business.id] });
       queryClient.invalidateQueries({ queryKey: ["digital-twin", business.id] });
@@ -338,7 +339,7 @@ function FinancialData() {
 
   async function exitDemo() {
     const realBusinessId = workspace.data?.real.id;
-    setDemoMode(false);
+    disableDemoMode();
     resetReview();
     setLastResult(null);
     await queryClient.cancelQueries({ queryKey: ["demo-business"] });

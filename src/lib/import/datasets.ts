@@ -180,6 +180,36 @@ export function normalizeBoolean(raw: string): boolean {
   return ["true", "yes", "y", "1", "active", "recurring"].includes(raw.trim().toLowerCase());
 }
 
+/**
+ * Canonicalises how people actually write recurrence in a spreadsheet
+ * ("one-time", "One Time", "once") so a non-recurring expense is never
+ * silently stored as a monthly recurring cost.
+ */
+export function normalizeFrequency(raw: string): string {
+  const value = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const map: Record<string, string> = {
+    one_time: "one_time",
+    onetime: "one_time",
+    once: "one_time",
+    one_off: "one_time",
+    oneoff: "one_time",
+    single: "one_time",
+    adhoc: "one_time",
+    ad_hoc: "one_time",
+    week: "weekly",
+    weekly: "weekly",
+    month: "monthly",
+    monthly: "monthly",
+    quarter: "quarterly",
+    quarterly: "quarterly",
+    year: "yearly",
+    yearly: "yearly",
+    annual: "yearly",
+    annually: "yearly",
+  };
+  return map[value] ?? value;
+}
+
 export function emptyRow(dataset: DatasetKey): ImportRow {
   const row: ImportRow = {};
   for (const f of DATASETS[dataset].fields) row[f.key] = "";
@@ -224,8 +254,12 @@ export function validateRows(
         push(field.key, `"${raw}" is not a valid date. Use YYYY-MM-DD or DD/MM/YYYY.`);
       }
 
-      if (field.type === "select" && field.options && !field.options.includes(raw.toLowerCase())) {
-        push(field.key, `Must be one of: ${field.options.join(", ")}.`);
+      if (field.type === "select" && field.options) {
+        const normalized =
+          field.key === "frequency" ? normalizeFrequency(raw) : raw.toLowerCase();
+        if (!field.options.includes(normalized)) {
+          push(field.key, `Must be one of: ${field.options.join(", ")}.`);
+        }
       }
     }
 
