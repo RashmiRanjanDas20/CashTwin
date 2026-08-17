@@ -55,12 +55,7 @@ import {
   type DatasetKey,
   type ImportRow,
 } from "@/lib/import/datasets";
-import {
-  UNIFIED_COLUMNS,
-  buildTemplateCsvRows,
-  emptyByDataset,
-  parseUnified,
-} from "@/lib/import/unified";
+import { UNIFIED_COLUMNS, emptyByDataset, parseUnified } from "@/lib/import/unified";
 import { FinancialStatePanel } from "@/components/twin/FinancialStatePanel";
 import {
   commitImport,
@@ -114,6 +109,7 @@ function FinancialData() {
   const [showOnlyIssues, setShowOnlyIssues] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<{ inserted: number; updated: number } | null>(null);
+  const [buildingTemplate, setBuildingTemplate] = useState(false);
 
   const workspace = useQuery({
     queryKey: ["workspace"],
@@ -474,12 +470,28 @@ function FinancialData() {
               <CardDescription className="mt-1">
                 One template covers customers, invoices, receivables, expenses and payment history.
                 The <code className="font-mono text-xs">record_type</code> column decides where each
-                row belongs.
+                row belongs. The Excel template has dropdowns for every status, recurrence and
+                direction field, plus an Instructions sheet; CSV uploads remain fully supported.
               </CardDescription>
             </div>
-            <Button size="sm" variant="secondary" onClick={downloadTemplate}>
-              <Download className="mr-1.5 size-4" /> CashTwin CSV template
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={downloadXlsxTemplate}
+                disabled={buildingTemplate}
+              >
+                {buildingTemplate ? (
+                  <Loader2 className="mr-1.5 size-4 animate-spin" />
+                ) : (
+                  <Download className="mr-1.5 size-4" />
+                )}
+                Excel template (.xlsx)
+              </Button>
+              <Button size="sm" variant="ghost" onClick={downloadCsvTemplate}>
+                <Download className="mr-1.5 size-4" /> Blank CSV
+              </Button>
+            </div>
           </div>
         </CardHeader>
 
@@ -512,20 +524,20 @@ function FinancialData() {
                 </div>
               ) : null}
               <FileSpreadsheet className="size-8 text-muted-foreground" aria-hidden />
-              <p className="mt-3 text-sm font-medium">Drop your CashTwin CSV here</p>
+              <p className="mt-3 text-sm font-medium">Drop your CashTwin .xlsx or .csv here</p>
               <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                CSV only, up to 2 MB. Headers are matched deterministically — download the template
-                if you're unsure of the columns.
+Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — download the
+                template if you're unsure of the columns.
               </p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 <Button size="sm" onClick={() => fileInputRef.current?.click()}>
-                  <Upload className="mr-1.5 size-4" /> Choose CSV
+                  <Upload className="mr-1.5 size-4" /> Choose file
                 </Button>
               </div>
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".csv,text/csv"
+                accept=".xlsx,.csv,text/csv"
                 className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
