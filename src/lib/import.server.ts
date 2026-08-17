@@ -6,6 +6,7 @@ import {
   normalizeBoolean,
   normalizeDate,
   normalizeFrequency,
+  normalizeStatus,
   paymentDelayDays,
   rowHasError,
   validateRows,
@@ -239,8 +240,8 @@ export async function commitDataset(
         amount: normalizeAmount(r["amount"] ?? "") ?? 0,
         issue_date: normalizeDate(r["issue_date"] ?? ""),
         due_date: normalizeDate(r["due_date"] ?? ""),
-        status: (r["status"] || "outstanding").toLowerCase(),
-        paid_date: (r["status"] || "").toLowerCase() === "paid" ? normalizeDate(r["expected_payment_date"] ?? "") : null,
+        status: normalizeStatus(r["status"] || "outstanding"),
+        paid_date: normalizeStatus(r["status"] || "") === "paid" ? normalizeDate(r["expected_payment_date"] ?? "") : null,
         description: blank(r["description"]),
         metadata: {
           expected_payment_date: normalizeDate(r["expected_payment_date"] ?? ""),
@@ -260,7 +261,7 @@ export async function commitDataset(
         invoice_id: ctx.invoiceByNumber.get((r["invoice_number"] ?? "").trim().toLowerCase()) ?? null,
         amount: normalizeAmount(r["amount"] ?? "") ?? 0,
         expected_date: normalizeDate(r["expected_date"] ?? ""),
-        status: (r["status"] || "pending").toLowerCase(),
+        status: normalizeStatus(r["status"] || "outstanding"),
         notes: blank(r["notes"]),
       }));
       const { data, error } = await supabase.from("receivables").insert(payloads).select("id");

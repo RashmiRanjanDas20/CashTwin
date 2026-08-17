@@ -79,7 +79,7 @@ export function buildDemoRows(dataset: DatasetKey, today = new Date()): ImportRo
       invoice_number: inv["invoice_number"] ?? "",
       amount: inv["amount"] ?? "",
       expected_date: inv["expected_payment_date"] ?? inv["due_date"] ?? "",
-      status: "pending",
+      status: "outstanding",
       notes: inv["status"] === "overdue" ? "Past due — follow up" : "",
     }));
   }
