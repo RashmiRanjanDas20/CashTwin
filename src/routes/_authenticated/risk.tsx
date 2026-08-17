@@ -120,13 +120,15 @@ function Risk() {
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
+              <p className="text-xs text-muted-foreground">{analysis.resilience.weightingNote}</p>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {analysis.resilience.factors.map((f) => (
                   <div key={f.key} className="rounded-lg border border-border p-3">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-sm font-medium">{f.label}</p>
                       <span className="numeric text-sm text-muted-foreground">
-                        {f.score === null ? "—" : Math.round(f.score)} · {f.weight}%
+                        {f.score === null ? "—" : Math.round(f.score)} ·{" "}
+                        {f.effectiveWeight === null ? `${f.weight}%` : `${f.effectiveWeight}%`}
                       </span>
                     </div>
                     <Progress
@@ -134,10 +136,16 @@ function Risk() {
                       value={f.score ?? 0}
                       aria-label={`${f.label} factor score`}
                     />
-                    <p className="mt-2 text-xs text-muted-foreground">{f.detail}</p>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      {f.detail}
+                      {f.effectiveWeight !== null && f.effectiveWeight !== f.weight
+                        ? ` Base weight ${f.weight}%, applied at ${f.effectiveWeight}% after re-scaling.`
+                        : ""}
+                    </p>
                   </div>
                 ))}
               </div>
+
               {analysis.resilience.missing.length > 0 ? (
                 <div className="rounded-lg bg-muted/50 p-3">
                   <p className="text-xs font-medium">Excluded from the score</p>

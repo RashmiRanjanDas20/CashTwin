@@ -358,7 +358,10 @@ export function buildShockTolerance(twin: TwinState, forecast: ForecastResult): 
 export type ResilienceFactor = {
   key: string;
   label: string;
+  /** Base (design) weight of the factor, out of 100. */
   weight: number;
+  /** Weight actually applied after normalising across available factors. */
+  effectiveWeight: number | null;
   score: number | null;
   detail: string;
 };
@@ -368,9 +371,15 @@ export type ResilienceScore = {
   score: number | null;
   band: "strong" | "moderate" | "fragile" | "unknown";
   factors: ResilienceFactor[];
+  /** Sum of base weights of the factors actually used. */
+  appliedBaseWeight: number;
+  /** True when excluded factors forced a re-weighting to 100%. */
+  normalized: boolean;
+  weightingNote: string;
   disclaimer: string;
   missing: string[];
 };
+
 
 export const RESILIENCE_DISCLAIMER =
   "Planning/resilience indicator — not a credit score, creditworthiness score or lending decision.";
@@ -394,6 +403,7 @@ export function buildResilienceScore(
       key: "buffer",
       label: "Liquidity buffer",
       weight: 30,
+      effectiveWeight: null,
       score: scale(ratio, 2, 0.5),
       detail: `Lowest projected cash ${inr(forecast.lowest.balance)} vs threshold ${inr(t)} (${t > 0 ? Math.round(ratio * 100) : "—"}%).`,
     });
@@ -407,6 +417,7 @@ export function buildResilienceScore(
       key: "concentration",
       label: "Customer concentration",
       weight: 20,
+      effectiveWeight: null,
       score: scale(concentration.topShare!, 20, 60),
       detail: `Largest customer holds ${concentration.topShare}% of outstanding receivables.`,
     });
@@ -422,6 +433,7 @@ export function buildResilienceScore(
       key: "reliability",
       label: "Payment reliability",
       weight: 20,
+      effectiveWeight: null,
       score: round2(delayScore * 0.6 + onTimeScore * 0.4),
       detail: `Average delay ${delayed.averageDelayDays} day(s); ${delayed.onTimeCount}/${delayed.sampleCount} payments on time.`,
     });
@@ -440,6 +452,7 @@ export function buildResilienceScore(
       key: "gap",
       label: "Projected liquidity gap",
       weight: 20,
+      effectiveWeight: null,
       score: round2(score),
       detail: liquidity.hasGap
         ? `Gap projected on ${formatDate(liquidity.gapDate)} (in ${liquidity.daysToGap} day(s)).`
@@ -457,6 +470,7 @@ export function buildResilienceScore(
       key: "shock",
       label: "Shock tolerance",
       weight: 10,
+      effectiveWeight: null,
       score: scale(ratio, 1.5, 0.25),
       detail: shock.explanation,
     });
@@ -471,19 +485,32 @@ export function buildResilienceScore(
       score: null,
       band: "unknown",
       factors,
+      appliedBaseWeight: 0,
+      normalized: false,
+      weightingNote: "No factor could be calculated from your confirmed data.",
       disclaimer: RESILIENCE_DISCLAIMER,
       missing,
     };
   }
 
   const totalWeight = usable.reduce((t, f) => t + f.weight, 0);
-  const score = Math.round(usable.reduce((t, f) => t + f.score! * f.weight, 0) / totalWeight);
+  for (const f of usable) {
+    f.effectiveWeight = round2((f.weight / totalWeight) * 100);
+  }
+  const score = Math.round(usable.reduce((t, f) => t + f.score! * f.effectiveWeight!, 0) / 100);
+  const normalized = totalWeight !== 100;
   return {
     available: true,
     score,
     band: score >= 70 ? "strong" : score >= 45 ? "moderate" : "fragile",
     factors,
+    appliedBaseWeight: totalWeight,
+    normalized,
+    weightingNote: normalized
+      ? `Score uses only the ${usable.length} factor(s) available from your confirmed data (${totalWeight}% of the full weighting). Their weights are re-scaled to 100% — the applied weight is shown next to each factor.`
+      : "All factors are available, so the design weights apply unchanged.",
     disclaimer: RESILIENCE_DISCLAIMER,
+
     missing,
   };
 }
