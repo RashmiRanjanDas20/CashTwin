@@ -79,8 +79,9 @@ export const DATASETS: Record<DatasetKey, DatasetSpec> = {
         key: "status",
         label: "Status",
         type: "select",
-        options: ["pending", "partially_received", "received", "written_off"],
+        options: ["outstanding", "partially_paid", "paid", "written_off"],
       },
+
       { key: "notes", label: "Notes", type: "text" },
     ],
   },
