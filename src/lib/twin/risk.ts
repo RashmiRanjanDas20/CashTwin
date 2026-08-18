@@ -137,7 +137,8 @@ export function buildForecast(twin: TwinState, horizonDays?: number): ForecastRe
     lowest,
     gapDate,
     gapBalance,
-    shortfall: gapBalance === null ? null : round2(threshold.value - gapBalance),
+    shortfall:
+      !available || lowest === null ? null : round2(Math.max(0, threshold.value - lowest.balance)),
     daysBelowThreshold: daysBelow,
   };
 }
