@@ -62,7 +62,41 @@ export type TwinInput = {
   receivables: TwinReceivable[];
   expenses: TwinExpense[];
   payments: TwinPayment[];
+  /**
+   * Temporary what-if assumptions (C6 Stress Lab). Never persisted; when
+   * omitted or all-zero the engine produces the untouched baseline.
+   */
+  scenario?: TwinScenario;
 };
+
+/** Scenario assumptions applied on top of confirmed data, in-memory only. */
+export type TwinScenario = {
+  /** Days to postpone every expected customer inflow (0–60). */
+  paymentDelayDays: number;
+  /** Percent change applied to expected inflow amounts (-30 to +20). */
+  revenueShockPercent: number;
+  /** Percent change applied to expected outflow amounts (-20 to +20). */
+  expenseShockPercent: number;
+};
+
+export const BASELINE_SCENARIO: TwinScenario = {
+  paymentDelayDays: 0,
+  revenueShockPercent: 0,
+  expenseShockPercent: 0,
+};
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Number.isFinite(n) ? n : 0));
+}
+
+export function normalizeScenario(scenario?: TwinScenario | null): TwinScenario {
+  if (!scenario) return BASELINE_SCENARIO;
+  return {
+    paymentDelayDays: Math.round(clamp(scenario.paymentDelayDays, 0, 60)),
+    revenueShockPercent: clamp(scenario.revenueShockPercent, -30, 20),
+    expenseShockPercent: clamp(scenario.expenseShockPercent, -20, 20),
+  };
+}
 
 export type DataQualityFlag = {
   code: string;
@@ -138,6 +172,10 @@ export const MIN_CUSTOMER_PAYMENT_SAMPLES = 3;
 export function buildDigitalTwin(input: TwinInput) {
   const flags: DataQualityFlag[] = [];
   const addFlag = (f: DataQualityFlag) => flags.push(f);
+
+  const scenario = normalizeScenario(input.scenario);
+  const inflowFactor = 1 + scenario.revenueShockPercent / 100;
+  const outflowFactor = 1 + scenario.expenseShockPercent / 100;
 
   const asOf = toDate(input.asOf) ?? new Date(Date.UTC(1970, 0, 1));
   const horizonDays = Math.max(1, Math.min(365, Math.round(input.horizonDays)));
@@ -382,17 +420,20 @@ export function buildDigitalTwin(input: TwinInput) {
   let unscheduledInflow = 0;
 
   for (const item of openItems) {
-    const expected = toDate(item.expectedDate);
-    if (!expected) {
-      unscheduledInflow = round2(unscheduledInflow + item.amount);
+    const expectedRaw = toDate(item.expectedDate);
+    const scenarioAmount = round2(item.amount * inflowFactor);
+    if (!expectedRaw) {
+      unscheduledInflow = round2(unscheduledInflow + scenarioAmount);
       continue;
     }
+    // Scenario-only postponement of expected customer inflows.
+    const expected = scenario.paymentDelayDays ? addDays(expectedRaw, scenario.paymentDelayDays) : expectedRaw;
     // Anything already expected in the past is treated as due immediately today.
     const date = expected < asOf ? asOf : expected;
     if (date > horizonEnd) continue;
     movements.push({
       date: iso(date),
-      amount: item.amount,
+      amount: scenarioAmount,
       label: item.source === "invoice" ? `Invoice ${item.reference}` : `Receivable — ${item.customerName}`,
       kind: "inflow",
     });
@@ -404,7 +445,7 @@ export function buildDigitalTwin(input: TwinInput) {
   let recurringMonthly = 0;
 
   for (const e of input.expenses) {
-    const amount = Number(e.amount) || 0;
+    const amount = round2((Number(e.amount) || 0) * outflowFactor);
     const freq = normalizeFrequency(e.frequency ?? "");
     // `is_active` only switches recurrence off; a dated one-off outflow still happens.
     if (!e.is_active && recurringFrequencies.has(freq)) continue;
@@ -549,6 +590,7 @@ export function buildDigitalTwin(input: TwinInput) {
   return {
     businessId: input.businessId,
     currency: input.currency,
+    scenario,
     asOf: input.asOf,
     horizonDays,
     horizonEnd: iso(horizonEnd),

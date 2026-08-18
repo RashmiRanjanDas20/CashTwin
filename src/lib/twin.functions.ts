@@ -20,6 +20,27 @@ export const getDigitalTwin = createServerFn({ method: "POST" })
     });
   });
 
+/**
+ * Returns the confirmed, business-scoped engine input so the Stress Lab can
+ * recompute scenarios in memory without writing anything.
+ */
+export const getTwinInput = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z
+      .object({
+        businessId: z.string().uuid(),
+        horizonDays: z.number().int().min(7).max(365).optional(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const { loadTwinInput } = await import("@/lib/twin.server");
+    return loadTwinInput(context.supabase as any, context.userId, data.businessId, {
+      horizonDays: data.horizonDays ?? 90,
+    });
+  });
+
 export const setOpeningCash = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) =>
