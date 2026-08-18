@@ -85,7 +85,11 @@ function riskSlice(a: ForecastRiskAnalysis) {
       top3SharePercent: a.concentration.top3Share,
       explanation: a.concentration.explanation,
     },
-    shockTolerance: { level: a.shock.level, explanation: a.shock.explanation },
+    shockTolerance: {
+      inflowReductionPercent: a.shock.inflowReductionPercent,
+      breaksThreshold: a.shock.breaksThreshold,
+      explanation: a.shock.explanation,
+    },
   };
 }
 
