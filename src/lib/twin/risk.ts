@@ -137,7 +137,8 @@ export function buildForecast(twin: TwinState, horizonDays?: number): ForecastRe
     lowest,
     gapDate,
     gapBalance,
-    shortfall: gapBalance === null ? null : round2(threshold.value - gapBalance),
+    shortfall:
+      !available || lowest === null ? null : round2(Math.max(0, threshold.value - lowest.balance)),
     daysBelowThreshold: daysBelow,
   };
 }
@@ -312,7 +313,7 @@ export function buildLiquidityRisk(forecast: ForecastResult): LiquidityRisk {
     lowest: forecast.lowest,
     threshold: forecast.threshold,
     explanation: hasGap
-      ? `Projected cash falls to ${inr(forecast.gapBalance ?? 0)} on ${formatDate(forecast.gapDate)}, which is ${inr(forecast.shortfall ?? 0)} below your safe-cash threshold of ${inr(forecast.threshold.value)}. The projection stays below the threshold on ${forecast.daysBelowThreshold} day(s) of the horizon.`
+      ? `Projected cash first falls below your safe-cash threshold on ${formatDate(forecast.gapDate)}, dropping to ${inr(forecast.gapBalance ?? 0)}. The maximum shortfall is ${inr(forecast.shortfall ?? 0)} below the threshold (lowest projected cash ${inr(forecast.lowest?.balance ?? 0)} on ${formatDate(forecast.lowest?.date ?? null)}). The projection stays below the threshold on ${forecast.daysBelowThreshold} day(s) of the horizon.`
       : `Projected cash stays above your safe-cash threshold of ${inr(forecast.threshold.value)} for the whole ${forecast.horizonDays}-day horizon. The lowest point is ${inr(forecast.lowest?.balance ?? 0)} on ${formatDate(forecast.lowest?.date ?? null)}.`,
   };
 }
