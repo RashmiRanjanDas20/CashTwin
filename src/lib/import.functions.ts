@@ -51,13 +51,6 @@ export const commitImport = createServerFn({ method: "POST" })
     return { ...result, summary };
   });
 
-export const enterDemoBusiness = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => z.object({ reload: z.boolean() }).parse(data))
-  .handler(async ({ data, context }) => {
-    const { ensureDemoBusiness } = await import("@/lib/import.server");
-    return ensureDemoBusiness(context.supabase as any, context.userId, data.reload);
-  });
 
 export const removeImportBatch = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

@@ -2,19 +2,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 
 import { supabase } from "@/integrations/supabase/client";
-import { useDemoMode } from "@/lib/demo-mode";
-import { enterDemoBusiness, getWorkspace } from "@/lib/import.functions";
+import { getWorkspace } from "@/lib/import.functions";
 import { getDigitalTwin } from "@/lib/twin.functions";
 
 /**
- * Resolves the currently active business (demo or real) and its deterministic
- * digital-twin state. Mirrors the scoping rules used on Financial Data so every
- * screen reads exactly one workspace.
+ * Resolves the authenticated user's business and its deterministic digital-twin
+ * state, so every screen reads exactly one workspace.
  */
 export function useActiveTwin(horizonDays = 90) {
-  const { demoMode } = useDemoMode();
   const fetchWorkspace = useServerFn(getWorkspace);
-  const enterDemo = useServerFn(enterDemoBusiness);
   const fetchTwin = useServerFn(getDigitalTwin);
 
   const workspace = useQuery({
@@ -27,20 +23,7 @@ export function useActiveTwin(horizonDays = 90) {
     retry: false,
   });
 
-  const demoQuery = useQuery({
-    queryKey: ["demo-business"],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) throw new Error("Not signed in.");
-      return enterDemo({ data: { reload: false } });
-    },
-    enabled: demoMode,
-    retry: false,
-  });
-
-
-  const activeBusiness = demoMode ? (demoQuery.data ?? null) : (workspace.data?.real ?? null);
-  const businessId = activeBusiness?.id ?? null;
+  const businessId = workspace.data?.real.id ?? null;
 
   const twinQuery = useQuery({
     queryKey: ["digital-twin", businessId],
@@ -55,12 +38,11 @@ export function useActiveTwin(horizonDays = 90) {
   const twin = twinQuery.data?.businessId === businessId ? twinQuery.data : undefined;
 
   return {
-    demoMode,
     businessId,
-    businessName: activeBusiness?.name ?? null,
+    businessName: workspace.data?.real.name ?? null,
     twin,
     horizonDays,
-    isPending: (!!businessId && twinQuery.isPending) || workspace.isPending || (demoMode && demoQuery.isPending),
+    isPending: (!!businessId && twinQuery.isPending) || workspace.isPending,
     isError: twinQuery.isError || workspace.isError,
   };
 }
