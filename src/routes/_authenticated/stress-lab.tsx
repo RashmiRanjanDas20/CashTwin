@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -20,6 +20,7 @@ import { getTwinInput } from "@/lib/twin.functions";
 import type { TwinScenario } from "@/lib/twin/engine";
 import { RESILIENCE_DISCLAIMER, type Level } from "@/lib/twin/risk";
 import { buildScenarioComparison } from "@/lib/twin/scenario";
+import { saveStressScenario } from "@/lib/twin/stress-store";
 
 export const Route = createFileRoute("/_authenticated/stress-lab")({
   head: () => ({
@@ -104,6 +105,11 @@ function StressLab() {
   });
 
   const twinInput = inputQuery.data;
+
+  // Hand the current scenario to the C7 Decisions page (session-only, read-only).
+  useEffect(() => {
+    saveStressScenario(businessId, scenario);
+  }, [businessId, scenario]);
 
   // Pure, in-memory recalculation — no database writes on slider movement.
   const comparison = useMemo(
