@@ -5,7 +5,7 @@
  * browser bundle (filename is blocked from client builds).
  */
 
-const MODEL = "gemini-3.6-flash";
+const MODEL = "gemini-3.1-flash-lite";
 const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
 export const ASK_SYSTEM_PROMPT = `You are Ask CashTwin, an explanation assistant for CashTwin, a cash-flow planning tool for Indian MSMEs.
