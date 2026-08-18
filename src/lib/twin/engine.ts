@@ -173,6 +173,10 @@ export function buildDigitalTwin(input: TwinInput) {
   const flags: DataQualityFlag[] = [];
   const addFlag = (f: DataQualityFlag) => flags.push(f);
 
+  const scenario = normalizeScenario(input.scenario);
+  const inflowFactor = 1 + scenario.revenueShockPercent / 100;
+  const outflowFactor = 1 + scenario.expenseShockPercent / 100;
+
   const asOf = toDate(input.asOf) ?? new Date(Date.UTC(1970, 0, 1));
   const horizonDays = Math.max(1, Math.min(365, Math.round(input.horizonDays)));
   const horizonEnd = addDays(asOf, horizonDays);
