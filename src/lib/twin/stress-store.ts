@@ -1,12 +1,14 @@
 /**
- * Shares the C6 Stress Lab's current scenario with the C7 Decisions page so the
- * two modules stay internally consistent. Session-scoped and temporary: this is
- * a UI hand-off only, never a source of financial truth.
+ * Session-scoped UI state shared by the C6 Stress Lab, the C7 Decisions page
+ * and C8 Ask CashTwin. This holds only temporary what-if assumptions and the
+ * active conversation — never financial truth, and never a data snapshot.
+ * Cleared on sign-out.
  */
 
 import type { TwinScenario } from "./engine";
 
 const KEY = "cashtwin.stress-scenario";
+const CHAT_KEY = "cashtwin.ask-conversation";
 
 export function saveStressScenario(businessId: string | null, scenario: TwinScenario) {
   if (typeof window === "undefined" || !businessId) return;
@@ -35,5 +37,55 @@ export function readStressScenario(businessId: string | null): TwinScenario | nu
     return s;
   } catch {
     return null;
+  }
+}
+
+export type AskTurn = { question: string; answer: string; usedStressScenario: boolean };
+
+export function saveAskConversation(businessId: string | null, turns: AskTurn[]) {
+  if (typeof window === "undefined" || !businessId) return;
+  try {
+    // Keep the stored conversation small; only the active thread is needed.
+    window.sessionStorage.setItem(
+      CHAT_KEY,
+      JSON.stringify({ businessId, turns: turns.slice(-20) }),
+    );
+  } catch {
+    /* storage unavailable — the conversation simply stays in memory */
+  }
+}
+
+export function readAskConversation(businessId: string | null): AskTurn[] {
+  if (typeof window === "undefined" || !businessId) return [];
+  try {
+    const raw = window.sessionStorage.getItem(CHAT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as { businessId?: string; turns?: AskTurn[] };
+    if (parsed.businessId !== businessId || !Array.isArray(parsed.turns)) return [];
+    return parsed.turns.filter(
+      (t) => t && typeof t.question === "string" && typeof t.answer === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function clearAskConversation() {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(CHAT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Privacy boundary: drop all temporary session state on sign-out. */
+export function clearTwinSessionState() {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(KEY);
+    window.sessionStorage.removeItem(CHAT_KEY);
+  } catch {
+    /* ignore */
   }
 }
