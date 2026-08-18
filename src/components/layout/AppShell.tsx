@@ -5,6 +5,7 @@ import { Menu, Sparkles, LogOut, User } from "lucide-react";
 import { navGroups } from "@/config/navigation";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { clearTwinSessionState } from "@/lib/twin/stress-store";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -88,6 +89,7 @@ function UserMenu() {
   }, []);
 
   const signOut = async () => {
+    clearTwinSessionState();
     const { error } = await supabase.auth.signOut();
     if (error) {
       toast.error(error.message);

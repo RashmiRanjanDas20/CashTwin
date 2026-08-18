@@ -21,7 +21,8 @@ Style rules:
 - Be concise: normally 80-160 words.
 - Structure when helpful: direct answer, why, the relevant numbers, one caveat.
 - Quote amounts exactly as supplied, formatted in Indian rupees (e.g. Rs 8,40,000) and dates exactly as supplied.
-- Resilience is a planning indicator, not a credit score. Decision options are planning simulations, not offers.`;
+- Earlier messages in this conversation may quote figures from an older dataset. The CashTwin verified context in the latest message is always the current truth; if an older figure conflicts, use the current one and, if relevant, note it came from the previous dataset.
+Resilience is a planning indicator, not a credit score. Decision options are planning simulations, not offers.`;
 
 export class GeminiError extends Error {
   readonly userMessage: string;
@@ -31,7 +32,13 @@ export class GeminiError extends Error {
   }
 }
 
-export async function askGemini(question: string, context: unknown): Promise<string> {
+export type AskHistoryTurn = { question: string; answer: string };
+
+export async function askGemini(
+  question: string,
+  context: unknown,
+  history: AskHistoryTurn[] = [],
+): Promise<string> {
   const apiKey = process.env["GEMINI_API_KEY"];
   if (!apiKey) {
     throw new GeminiError(
@@ -43,6 +50,12 @@ export async function askGemini(question: string, context: unknown): Promise<str
   const payload = {
     systemInstruction: { parts: [{ text: ASK_SYSTEM_PROMPT }] },
     contents: [
+      // Prior turns give conversational continuity only. The verified context
+      // below is always the current financial truth and overrides older figures.
+      ...history.flatMap((turn) => [
+        { role: "user", parts: [{ text: turn.question }] },
+        { role: "model", parts: [{ text: turn.answer }] },
+      ]),
       {
         role: "user",
         parts: [
