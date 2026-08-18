@@ -67,10 +67,10 @@ export const navGroups: NavGroup[] = [
     title: "Decisions",
     items: [
       {
-        label: "Options",
+        label: "Decisions",
         to: "/options",
         icon: Scale,
-        description: "Compare non-debt, invoice finance and working-capital options",
+        description: "Compare non-debt, invoice finance and working-capital planning options",
       },
       {
         label: "Ask CashTwin",
