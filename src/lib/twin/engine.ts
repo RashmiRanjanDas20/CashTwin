@@ -445,7 +445,7 @@ export function buildDigitalTwin(input: TwinInput) {
   let recurringMonthly = 0;
 
   for (const e of input.expenses) {
-    const amount = Number(e.amount) || 0;
+    const amount = round2((Number(e.amount) || 0) * outflowFactor);
     const freq = normalizeFrequency(e.frequency ?? "");
     // `is_active` only switches recurrence off; a dated one-off outflow still happens.
     if (!e.is_active && recurringFrequencies.has(freq)) continue;
@@ -590,6 +590,7 @@ export function buildDigitalTwin(input: TwinInput) {
   return {
     businessId: input.businessId,
     currency: input.currency,
+    scenario,
     asOf: input.asOf,
     horizonDays,
     horizonEnd: iso(horizonEnd),
