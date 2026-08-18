@@ -55,13 +55,21 @@ export async function askGemini(question: string, context: unknown): Promise<str
     generationConfig: { temperature: 0.2, maxOutputTokens: 900 },
   };
 
-  let response: Response;
-  try {
-    response = await fetch(ENDPOINT, {
+  const call = async () =>
+    fetch(ENDPOINT, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify(payload),
     });
+
+  let response: Response;
+  try {
+    response = await call();
+    // Single retry only for a transient "model overloaded" reply.
+    if (response.status === 503) {
+      await new Promise((r) => setTimeout(r, 1200));
+      response = await call();
+    }
   } catch (error) {
     throw new GeminiError(
       "CashTwin could not reach the explanation service. Please check your connection and try again.",
@@ -73,7 +81,6 @@ export async function askGemini(question: string, context: unknown): Promise<str
     throw new GeminiError("Too many questions right now. Please wait a moment and ask again.", "rate limited");
   }
   if (!response.ok) {
-    console.error("[gemini] detail", (await response.text()).slice(0, 300));
     throw new GeminiError(
       "The explanation service is temporarily unavailable. Please try again shortly.",
       `gemini status ${response.status}`,
