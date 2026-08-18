@@ -1,12 +1,22 @@
+import { useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Send, MessageSquareText } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Send, MessageSquareText, Sparkles, AlertCircle, Loader2 } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useActiveTwin } from "@/hooks/useActiveTwin";
+import { askCashTwin } from "@/lib/ask.functions";
+import { readStressScenario } from "@/lib/twin/stress-store";
+import { RESILIENCE_DISCLAIMER } from "@/lib/twin/risk";
 
 export const Route = createFileRoute("/_authenticated/ask")({
   head: () => ({
@@ -22,25 +32,64 @@ export const Route = createFileRoute("/_authenticated/ask")({
         property: "og:description",
         content: "Plain-language answers grounded in verified cash-flow calculations.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Ask,
 });
 
 const suggestions = [
-  "When will my cash be lowest?",
-  "What is my biggest risk?",
-  "What happens if a customer pays 45 days late?",
-  "Which option costs least?",
-  "Why did you recommend this?",
+  "Why is my liquidity risk high?",
+  "When is my cash position expected to become dangerous?",
+  "Which factor is causing the biggest cash-flow problem?",
+  "Why did my resilience indicator change?",
+  "Which decision option improves liquidity the most?",
+  "Explain my current financial situation in simple terms.",
 ];
 
+type Turn = { question: string; answer: string; usedStressScenario: boolean };
+
 function Ask() {
+  const { businessId, isPending } = useActiveTwin();
+  const ask = useServerFn(askCashTwin);
+  const [question, setQuestion] = useState("");
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const mutation = useMutation({
+    mutationFn: async (q: string) => {
+      if (!businessId) throw new Error("Your workspace is still loading. Please try again in a moment.");
+      const scenario = readStressScenario(businessId);
+      return ask({ data: { businessId, question: q, scenario: scenario ?? null } });
+    },
+    onSuccess: (result, q) => {
+      setTurns((prev) => [
+        ...prev,
+        { question: q, answer: result.answer, usedStressScenario: !!result.usedStressScenario },
+      ]);
+      setQuestion("");
+    },
+  });
+
+  const submit = (value: string) => {
+    const q = value.trim();
+    if (q.length < 3 || mutation.isPending) return;
+    mutation.mutate(q);
+  };
+
+  const errorMessage =
+    mutation.error instanceof Error
+      ? mutation.error.message
+      : mutation.error
+        ? "CashTwin could not answer that right now. Please try again."
+        : null;
+
   return (
     <>
       <PageHeader
         title="Ask CashTwin"
-        description="Answers are always grounded in results calculated by the deterministic engine — never invented figures."
+        description="Answers are grounded in the figures CashTwin has already calculated from your confirmed data — never invented numbers."
       />
 
       <div className="grid gap-4 xl:grid-cols-3">
@@ -48,44 +97,134 @@ function Ask() {
           <CardHeader>
             <CardTitle className="text-base">Conversation</CardTitle>
             <CardDescription className="mt-1">
-              Available once the financial engine and explanation layer are connected.
+              Ask about your forecast, risks, stress scenario or planning options.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <EmptyState
-              icon={MessageSquareText}
-              title="No questions yet"
-              description="Ask about your lowest cash day, biggest risk or the cheapest option."
-            />
+            <div className="space-y-4" aria-live="polite">
+              {turns.length === 0 && !mutation.isPending ? (
+                <EmptyState
+                  icon={MessageSquareText}
+                  title="No questions yet"
+                  description="Ask about your lowest cash day, biggest risk or the cheapest planning option."
+                />
+              ) : null}
+
+              {turns.map((turn, i) => (
+                <div key={i} className="space-y-2">
+                  <div className="flex justify-end">
+                    <p className="max-w-[85%] rounded-xl rounded-br-sm bg-primary/10 px-3.5 py-2.5 text-sm">
+                      {turn.question}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-surface/60 p-4">
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                        <Sparkles className="size-3.5" aria-hidden />
+                        CashTwin
+                      </span>
+                      {turn.usedStressScenario ? (
+                        <Badge variant="secondary" className="text-[11px]">
+                          Using your Stress Lab scenario
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-[11px]">
+                          Baseline
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed">{turn.answer}</p>
+                  </div>
+                </div>
+              ))}
+
+              {mutation.isPending ? (
+                <div className="rounded-xl border border-border bg-surface/60 p-4">
+                  <p className="mb-3 inline-flex items-center gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                    CashTwin is reading your calculated results…
+                  </p>
+                  <Skeleton className="h-3.5 w-full" />
+                  <Skeleton className="mt-2 h-3.5 w-11/12" />
+                  <Skeleton className="mt-2 h-3.5 w-3/5" />
+                </div>
+              ) : null}
+
+              {errorMessage ? (
+                <Alert variant="destructive">
+                  <AlertCircle className="size-4" aria-hidden />
+                  <AlertTitle>Could not answer</AlertTitle>
+                  <AlertDescription>{errorMessage}</AlertDescription>
+                </Alert>
+              ) : null}
+            </div>
+
             <form
-              className="grid grid-cols-[minmax(0,1fr)_auto] gap-2"
-              onSubmit={(e) => e.preventDefault()}
+              className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit(question);
+              }}
             >
               <div className="min-w-0">
                 <Label htmlFor="ask-input" className="sr-only">
                   Your question
                 </Label>
-                <Input id="ask-input" placeholder="Ask about your cash position…" disabled />
+                <Textarea
+                  id="ask-input"
+                  ref={inputRef}
+                  rows={2}
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      submit(question);
+                    }
+                  }}
+                  placeholder="Ask about your cash position…"
+                  maxLength={500}
+                  disabled={isPending || !businessId}
+                  className="min-h-[64px] resize-none"
+                />
               </div>
-              <Button type="submit" disabled aria-label="Send question" className="shrink-0">
-                <Send className="size-4" />
+              <Button
+                type="submit"
+                disabled={mutation.isPending || question.trim().length < 3 || !businessId}
+                className="shrink-0 sm:h-10"
+              >
+                {mutation.isPending ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                ) : (
+                  <Send className="size-4" aria-hidden />
+                )}
+                <span className="sm:sr-only">Send</span>
               </Button>
             </form>
+            <p className="text-xs text-muted-foreground">
+              {RESILIENCE_DISCLAIMER} Ask CashTwin explains planning simulations only — it does not approve,
+              arrange or execute any financing.
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Try asking</CardTitle>
-            <CardDescription className="mt-1">Examples the assistant will handle.</CardDescription>
+            <CardDescription className="mt-1">Questions CashTwin can answer from your data.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {suggestions.map((s) => (
               <Button
                 key={s}
+                type="button"
                 variant="outline"
                 size="sm"
-                disabled
+                disabled={mutation.isPending || !businessId}
+                onClick={() => {
+                  setQuestion(s);
+                  submit(s);
+                }}
                 className="h-auto justify-start whitespace-normal py-2 text-left"
               >
                 {s}
