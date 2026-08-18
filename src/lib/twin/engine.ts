@@ -62,7 +62,41 @@ export type TwinInput = {
   receivables: TwinReceivable[];
   expenses: TwinExpense[];
   payments: TwinPayment[];
+  /**
+   * Temporary what-if assumptions (C6 Stress Lab). Never persisted; when
+   * omitted or all-zero the engine produces the untouched baseline.
+   */
+  scenario?: TwinScenario;
 };
+
+/** Scenario assumptions applied on top of confirmed data, in-memory only. */
+export type TwinScenario = {
+  /** Days to postpone every expected customer inflow (0–60). */
+  paymentDelayDays: number;
+  /** Percent change applied to expected inflow amounts (-30 to +20). */
+  revenueShockPercent: number;
+  /** Percent change applied to expected outflow amounts (-20 to +20). */
+  expenseShockPercent: number;
+};
+
+export const BASELINE_SCENARIO: TwinScenario = {
+  paymentDelayDays: 0,
+  revenueShockPercent: 0,
+  expenseShockPercent: 0,
+};
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Number.isFinite(n) ? n : 0));
+}
+
+export function normalizeScenario(scenario?: TwinScenario | null): TwinScenario {
+  if (!scenario) return BASELINE_SCENARIO;
+  return {
+    paymentDelayDays: Math.round(clamp(scenario.paymentDelayDays, 0, 60)),
+    revenueShockPercent: clamp(scenario.revenueShockPercent, -30, 20),
+    expenseShockPercent: clamp(scenario.expenseShockPercent, -20, 20),
+  };
+}
 
 export type DataQualityFlag = {
   code: string;
