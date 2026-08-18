@@ -16,8 +16,21 @@ export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Sign in — CashTwin" },
-      { name: "description", content: "Sign in or create a CashTwin account." },
+      {
+        name: "description",
+        content:
+          "Sign in or create a CashTwin account to access your MSME cash-flow digital twin, forecasts and stress tests.",
+      },
+      { property: "og:title", content: "Sign in — CashTwin" },
+      {
+        property: "og:description",
+        content: "Access your MSME cash-flow digital twin, forecasts and stress tests.",
+      },
+      { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://cashtwin.lovable.app/auth" },
+      { name: "twitter:card", content: "summary" },
     ],
+    links: [{ rel: "canonical", href: "https://cashtwin.lovable.app/auth" }],
   }),
 });
 
