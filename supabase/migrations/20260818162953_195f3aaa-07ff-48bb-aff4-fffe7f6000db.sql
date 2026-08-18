@@ -1,0 +1,1 @@
+ALTER TABLE public.businesses ADD COLUMN IF NOT EXISTS forecast_horizon_days integer NOT NULL DEFAULT 90 CHECK (forecast_horizon_days IN (30, 60, 90));
