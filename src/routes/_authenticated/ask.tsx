@@ -1,8 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Send, MessageSquareText, Sparkles, AlertCircle, Loader2 } from "lucide-react";
+import { Send, MessageSquareText, Sparkles, AlertCircle, Loader2, Trash2 } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -15,7 +15,23 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useActiveTwin } from "@/hooks/useActiveTwin";
 import { askCashTwin } from "@/lib/ask.functions";
-import { readStressScenario } from "@/lib/twin/stress-store";
+import {
+  clearAskConversation,
+  readAskConversation,
+  readStressScenario,
+  saveAskConversation,
+} from "@/lib/twin/stress-store";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { RESILIENCE_DISCLAIMER } from "@/lib/twin/risk";
 
 export const Route = createFileRoute("/_authenticated/ask")({
@@ -55,13 +71,29 @@ function Ask() {
   const ask = useServerFn(askCashTwin);
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [hydrated, setHydrated] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Restore the active conversation for this session (navigation + refresh).
+  useEffect(() => {
+    if (!businessId || hydrated) return;
+    setTurns(readAskConversation(businessId));
+    setHydrated(true);
+  }, [businessId, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    saveAskConversation(businessId, turns);
+  }, [businessId, turns, hydrated]);
 
   const mutation = useMutation({
     mutationFn: async (q: string) => {
       if (!businessId) throw new Error("Your workspace is still loading. Please try again in a moment.");
       const scenario = readStressScenario(businessId);
-      return ask({ data: { businessId, question: q, scenario: scenario ?? null } });
+      // Recent turns give continuity; the server always rebuilds the financial
+      // context from the CURRENT confirmed data.
+      const history = turns.slice(-3).map((t) => ({ question: t.question, answer: t.answer }));
+      return ask({ data: { businessId, question: q, scenario: scenario ?? null, history } });
     },
     onSuccess: (result, q) => {
       setTurns((prev) => [
@@ -90,6 +122,37 @@ function Ask() {
       <PageHeader
         title="Ask CashTwin"
         description="Answers are grounded in the figures CashTwin has already calculated from your confirmed data — never invented numbers."
+        actions={
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="outline" size="sm" disabled={turns.length === 0 || mutation.isPending}>
+                <Trash2 className="size-4" aria-hidden />
+                Clear chat
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Clear this conversation?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This removes the current questions and answers only. Your financial data and all
+                  calculations stay exactly as they are.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    setTurns([]);
+                    clearAskConversation();
+                    mutation.reset();
+                  }}
+                >
+                  Clear chat
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        }
       />
 
       <div className="grid gap-4 xl:grid-cols-3">

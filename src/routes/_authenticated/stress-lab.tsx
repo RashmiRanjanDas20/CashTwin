@@ -20,7 +20,7 @@ import { getTwinInput } from "@/lib/twin.functions";
 import type { TwinScenario } from "@/lib/twin/engine";
 import { RESILIENCE_DISCLAIMER, type Level } from "@/lib/twin/risk";
 import { buildScenarioComparison } from "@/lib/twin/scenario";
-import { saveStressScenario } from "@/lib/twin/stress-store";
+import { readStressScenario, saveStressScenario } from "@/lib/twin/stress-store";
 
 export const Route = createFileRoute("/_authenticated/stress-lab")({
   head: () => ({
@@ -93,6 +93,16 @@ function StressLab() {
   const { businessId, isPending: workspacePending } = useActiveTwin(90);
   const fetchInput = useServerFn(getTwinInput);
   const [scenario, setScenario] = useState<TwinScenario>(BASELINE);
+  const [hydrated, setHydrated] = useState(false);
+
+  // Restore the session's temporary scenario after hydration (survives tab
+  // navigation and refresh; cleared on sign-out). Never a data snapshot.
+  useEffect(() => {
+    if (!businessId || hydrated) return;
+    const stored = readStressScenario(businessId);
+    if (stored) setScenario(stored);
+    setHydrated(true);
+  }, [businessId, hydrated]);
 
   const inputQuery = useQuery({
     queryKey: ["twin-input", businessId],
@@ -108,8 +118,9 @@ function StressLab() {
 
   // Hand the current scenario to the C7 Decisions page (session-only, read-only).
   useEffect(() => {
+    if (!hydrated) return;
     saveStressScenario(businessId, scenario);
-  }, [businessId, scenario]);
+  }, [businessId, scenario, hydrated]);
 
   // Pure, in-memory recalculation — no database writes on slider movement.
   const comparison = useMemo(
