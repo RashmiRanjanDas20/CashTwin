@@ -416,17 +416,20 @@ export function buildDigitalTwin(input: TwinInput) {
   let unscheduledInflow = 0;
 
   for (const item of openItems) {
-    const expected = toDate(item.expectedDate);
-    if (!expected) {
-      unscheduledInflow = round2(unscheduledInflow + item.amount);
+    const expectedRaw = toDate(item.expectedDate);
+    const scenarioAmount = round2(item.amount * inflowFactor);
+    if (!expectedRaw) {
+      unscheduledInflow = round2(unscheduledInflow + scenarioAmount);
       continue;
     }
+    // Scenario-only postponement of expected customer inflows.
+    const expected = scenario.paymentDelayDays ? addDays(expectedRaw, scenario.paymentDelayDays) : expectedRaw;
     // Anything already expected in the past is treated as due immediately today.
     const date = expected < asOf ? asOf : expected;
     if (date > horizonEnd) continue;
     movements.push({
       date: iso(date),
-      amount: item.amount,
+      amount: scenarioAmount,
       label: item.source === "invoice" ? `Invoice ${item.reference}` : `Receivable — ${item.customerName}`,
       kind: "inflow",
     });
