@@ -73,6 +73,7 @@ export async function askGemini(question: string, context: unknown): Promise<str
     throw new GeminiError("Too many questions right now. Please wait a moment and ask again.", "rate limited");
   }
   if (!response.ok) {
+    console.error("[gemini] detail", (await response.text()).slice(0, 300));
     throw new GeminiError(
       "The explanation service is temporarily unavailable. Please try again shortly.",
       `gemini status ${response.status}`,
