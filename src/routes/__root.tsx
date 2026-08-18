@@ -82,18 +82,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "CashTwin — MSME Cash-Flow Digital Twin" },
-      {
-        name: "description",
-        content:
-          "CashTwin turns consented MSME financial data into a cash-flow digital twin with forecasts, risk signals and stress simulation.",
-      },
-      { property: "og:title", content: "CashTwin — MSME Cash-Flow Digital Twin" },
-      {
-        property: "og:description",
-        content:
-          "Forecast liquidity, detect cash gaps and stress-test working capital for micro and small enterprises.",
-      },
+      { property: "og:site_name", content: "CashTwin" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

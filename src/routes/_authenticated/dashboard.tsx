@@ -173,7 +173,8 @@ function Dashboard() {
           ))}
         </div>
       ) : (
-        <section aria-label="Key figures" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <h2 className="sr-only">Key figures</h2>
           <StatCard
             label="Current cash"
             value={
@@ -234,6 +235,7 @@ function Dashboard() {
       )}
 
       <section className="mt-6 grid gap-4 xl:grid-cols-3">
+        <h2 className="sr-only">Forecast and resilience</h2>
         <Card className="xl:col-span-2">
           <CardHeader>
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -348,6 +350,7 @@ function Dashboard() {
       </section>
 
       <section className="mt-6 grid gap-4 xl:grid-cols-3">
+        <h2 className="sr-only">Risk signals and recent activity</h2>
         <Card className="xl:col-span-2">
           <CardHeader>
             <CardTitle className="text-base">Risk signals</CardTitle>
@@ -444,6 +447,7 @@ function Dashboard() {
       </section>
 
       <section className="mt-6">
+        <h2 className="sr-only">Next step</h2>
         <Card>
           <CardContent className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 p-5">
             <div className="min-w-0">

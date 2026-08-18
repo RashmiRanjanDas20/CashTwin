@@ -80,10 +80,10 @@ function AuthPage() {
       <div className="w-full max-w-sm space-y-6">
         <div className="flex flex-col items-center text-center">
           <span className="grid size-12 place-items-center rounded-2xl bg-primary text-primary-foreground">
-            <Sparkles className="size-6" />
+            <Sparkles className="size-6" aria-hidden="true" />
           </span>
           <h1 className="mt-4 font-display text-2xl font-semibold tracking-tight">
-            CashTwin
+            Sign in to CashTwin
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Consent-based cash-flow digital twin

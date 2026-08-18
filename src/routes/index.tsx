@@ -42,13 +42,13 @@ function LandingPage() {
         <div className="mx-auto flex max-w-[1400px] items-center justify-between px-4 py-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground">
-              <Sparkles className="size-4.5" />
+              <Sparkles className="size-4.5" aria-hidden="true" />
             </span>
             <span className="font-display text-base font-semibold">CashTwin</span>
           </div>
           <Button asChild>
             <Link to="/auth">
-              Get started <ArrowRight className="ml-1 size-4" />
+              Get started <ArrowRight className="ml-1 size-4" aria-hidden="true" />
             </Link>
           </Button>
         </div>
@@ -120,7 +120,7 @@ function Feature({
 }) {
   return (
     <div className="rounded-2xl border border-border bg-background p-5">
-      <Icon className="size-6 text-primary" />
+      <Icon className="size-6 text-primary" aria-hidden="true" />
       <h3 className="mt-4 font-display text-base font-semibold">{title}</h3>
       <p className="mt-2 text-sm text-muted-foreground">{description}</p>
     </div>
