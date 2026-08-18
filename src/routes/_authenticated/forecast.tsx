@@ -45,7 +45,7 @@ export const Route = createFileRoute("/_authenticated/forecast")({
 
 function Forecast() {
   const queryClient = useQueryClient();
-  const { twin, businessId, isPending, isError, demoMode } = useActiveTwin();
+  const { twin, businessId, isPending, isError } = useActiveTwin();
   const [horizon, setHorizon] = useState<"60" | "90">("90");
   const [thresholdDraft, setThresholdDraft] = useState("");
 
@@ -78,11 +78,6 @@ function Forecast() {
         description="Deterministic 60–90 day projection of your cash position, built from confirmed invoices, receivables, payables and recurring expenses."
       />
 
-      {demoMode ? (
-        <Badge variant="secondary" className="mb-4">
-          Demo business
-        </Badge>
-      ) : null}
 
       {isPending ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -103,7 +98,7 @@ function Forecast() {
       {!isPending && !businessId ? (
         <EmptyState
           title="No workspace yet"
-          description="Import your financial data or load the demo business to see a forecast."
+          description="Upload your financial data workbook to see a forecast."
         />
       ) : null}
 
