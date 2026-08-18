@@ -207,7 +207,7 @@ function Dashboard() {
             <EmptyState
               icon={Activity}
               title="No activity yet"
-              description="Import or load a demo business to populate your ledger."
+              description="Upload your financial data workbook to populate your ledger."
               action={
                 <Button size="sm" variant="outline" asChild>
                   <Link to="/financial-data">Go to Financial Data</Link>

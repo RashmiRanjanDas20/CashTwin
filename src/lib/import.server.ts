@@ -30,17 +30,10 @@ export type BusinessRow = {
   is_demo: boolean;
 };
 
-export const DEMO_BUSINESS_NAME = "CashTwin Sample Business";
-
-async function createBusiness(
-  supabase: Client,
-  userId: string,
-  name: string,
-  isDemo: boolean,
-): Promise<BusinessRow> {
+async function createBusiness(supabase: Client, userId: string, name: string): Promise<BusinessRow> {
   const { data: created, error } = await supabase
     .from("businesses")
-    .insert({ name, owner_id: userId, is_demo: isDemo })
+    .insert({ name, owner_id: userId, is_demo: false })
     .select("id, name, currency, is_demo")
     .single();
   if (error || !created) throw new Error("Could not create your business workspace.");
@@ -69,76 +62,23 @@ async function listMemberBusinesses(supabase: Client, userId: string): Promise<B
   return (businesses ?? []) as BusinessRow[];
 }
 
-/** Resolves (and creates if needed) the user's real business workspace. */
+/** Resolves (and creates if needed) the user's business workspace. */
 export async function ensureBusinessForUser(
   supabase: Client,
   userId: string,
   name?: string,
 ): Promise<BusinessRow> {
   const businesses = await listMemberBusinesses(supabase, userId);
-  const real = businesses.find((b) => !b.is_demo);
-  if (real) return real;
-  return createBusiness(supabase, userId, name?.trim() || "My Business", false);
+  const existing = businesses.find((b) => !b.is_demo) ?? businesses[0];
+  if (existing) return existing;
+  return createBusiness(supabase, userId, name?.trim() || "My Business");
 }
 
 export async function getWorkspaceBusinesses(supabase: Client, userId: string) {
   const real = await ensureBusinessForUser(supabase, userId);
-  const businesses = await listMemberBusinesses(supabase, userId);
-  const demo = businesses.find((b) => b.is_demo) ?? null;
-  return { real, demo };
+  return { real };
 }
 
-/** Ensures the isolated demo business exists and holds exactly the standard demo dataset. */
-export async function ensureDemoBusiness(supabase: Client, userId: string, reload: boolean) {
-  const businesses = await listMemberBusinesses(supabase, userId);
-  let demo = businesses.find((b) => b.is_demo) ?? null;
-  if (!demo) demo = await createBusiness(supabase, userId, DEMO_BUSINESS_NAME, true);
-
-  const counts = await readCounts(supabase, demo.id);
-  const isEmpty = Object.values(counts).every((n) => n === 0);
-  if (reload || isEmpty) {
-    await clearBusinessData(supabase, demo.id, true);
-    const { buildUnifiedDemo } = await import("./import/unified");
-    await commitUnified(supabase, userId, demo.id, "Standard demo dataset", buildUnifiedDemo());
-  }
-
-  // Starting cash is a declared input of the demo dataset, not a calculated value.
-  const { data: cashRow } = await supabase
-    .from("businesses")
-    .select("opening_cash")
-    .eq("id", demo.id)
-    .maybeSingle();
-  if (cashRow && (cashRow as { opening_cash: number | null }).opening_cash === null) {
-    await supabase
-      .from("businesses")
-      .update({ opening_cash: 840000, opening_cash_date: new Date().toISOString().slice(0, 10) })
-      .eq("id", demo.id);
-  }
-  return demo;
-}
-
-/** Deletes all financial records of a business. Guarded to demo businesses unless forced. */
-export async function clearBusinessData(supabase: Client, businessId: string, demoOnly = true) {
-  if (demoOnly) {
-    const { data: business } = await supabase
-      .from("businesses")
-      .select("id, is_demo")
-      .eq("id", businessId)
-      .maybeSingle();
-    if (!business?.is_demo) throw new Error("Only the demo business can be reset.");
-  }
-  for (const table of [
-    "payment_history",
-    "receivables",
-    "invoices",
-    "expenses",
-    "customers",
-    "import_batches",
-  ]) {
-    const { error } = await supabase.from(table).delete().eq("business_id", businessId);
-    if (error) throw new Error("Could not reset the demo business.");
-  }
-}
 
 
 

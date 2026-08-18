@@ -50,7 +50,7 @@ function levelVariant(level: Level): "secondary" | "outline" | "destructive" {
 }
 
 function Risk() {
-  const { twin, businessId, isPending, isError, demoMode } = useActiveTwin();
+  const { twin, businessId, isPending, isError } = useActiveTwin();
   const analysis = useMemo(() => (twin ? analyzeForecastRisk(twin, 90) : null), [twin]);
   const currency = twin?.currency ?? "INR";
 
@@ -61,11 +61,6 @@ function Risk() {
         description="Risk signals derived from your confirmed data — each one explained so you can act on it."
       />
 
-      {demoMode ? (
-        <Badge variant="secondary" className="mb-4">
-          Demo business
-        </Badge>
-      ) : null}
 
       <Alert className="mb-6">
         <AlertTitle>Planning insight, not a credit assessment</AlertTitle>
@@ -93,7 +88,7 @@ function Risk() {
       {!isPending && !businessId ? (
         <EmptyState
           title="No workspace yet"
-          description="Import your financial data or load the demo business to see risk signals."
+          description="Upload your financial data workbook to see risk signals."
         />
       ) : null}
 

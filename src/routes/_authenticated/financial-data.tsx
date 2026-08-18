@@ -3,21 +3,17 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
-import { useDemoMode } from "@/lib/demo-mode";
 
 import {
   Upload,
   FileSpreadsheet,
-  Sparkles,
   AlertTriangle,
   CheckCircle2,
   Trash2,
   Download,
   ShieldCheck,
   Loader2,
-  FlaskConical,
-  RotateCcw,
-  LogOut,
+  Save,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -45,25 +41,23 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { parseCsv, toCsv } from "@/lib/import/csv";
 import {
   DATASETS,
   DATASET_ORDER,
-  emptyRow,
   rowHasError,
   validateRows,
   type DatasetKey,
+  type FieldSpec,
   type ImportRow,
 } from "@/lib/import/datasets";
-import { UNIFIED_COLUMNS, emptyByDataset, parseUnified } from "@/lib/import/unified";
+import { SHEET_NAMES, emptyByDataset } from "@/lib/import/workbook";
 import { FinancialStatePanel } from "@/components/twin/FinancialStatePanel";
+import { commitImport, getSummary, getWorkspace, removeImportBatch } from "@/lib/import.functions";
 import {
-  commitImport,
-  enterDemoBusiness,
-  getSummary,
-  getWorkspace,
-  removeImportBatch,
-} from "@/lib/import.functions";
+  deleteBusinessRecord,
+  listBusinessRecords,
+  saveBusinessRecord,
+} from "@/lib/records.functions";
 
 export const Route = createFileRoute("/_authenticated/financial-data")({
   head: () => ({
@@ -72,12 +66,12 @@ export const Route = createFileRoute("/_authenticated/financial-data")({
       {
         name: "description",
         content:
-          "Import one unified CSV of invoices, receivables, expenses and payment history, then review, correct and confirm it before it becomes trusted CashTwin data.",
+          "Upload one CashTwin Excel workbook of customers, invoices, receivables, expenses and payment history, then review, correct, confirm and manage every record inside CashTwin.",
       },
       { property: "og:title", content: "Financial Data — CashTwin" },
       {
         property: "og:description",
-        content: "Import, review and correct your financial records with full consent and control.",
+        content: "Upload, validate and manage your financial records with full consent and control.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -86,28 +80,91 @@ export const Route = createFileRoute("/_authenticated/financial-data")({
   component: FinancialData,
 });
 
-const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
 type ByDataset = Record<DatasetKey, ImportRow[]>;
+type Lines = Record<DatasetKey, number[]>;
+
+function emptyLines(): Lines {
+  return { customers: [], invoices: [], receivables: [], expenses: [], payments: [] };
+}
+
+function formatInr(value: number): string {
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(value);
+}
+
+function FieldEditor({
+  field,
+  value,
+  invalid,
+  onChange,
+  label,
+}: {
+  field: FieldSpec;
+  value: string;
+  invalid?: boolean;
+  onChange: (next: string) => void;
+  label: string;
+}) {
+  const options = field.options ?? (field.type === "boolean" ? ["TRUE", "FALSE"] : undefined);
+  if (options) {
+    return (
+      <Select {...(value ? { value } : {})} onValueChange={onChange}>
+        <SelectTrigger className={cn("h-8 text-xs", invalid && "border-destructive")} aria-label={label}>
+          <SelectValue placeholder="Select" />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((o) => (
+            <SelectItem key={o} value={o}>
+              {o.replace(/_/g, " ")}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    );
+  }
+  return (
+    <Input
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      type={field.type === "date" ? "date" : "text"}
+      inputMode={field.type === "number" ? "decimal" : undefined}
+      aria-label={label}
+      aria-invalid={invalid || undefined}
+      className={cn(
+        "h-8 text-xs",
+        field.type === "number" && "font-mono tabular-nums",
+        invalid && "border-destructive focus-visible:ring-destructive",
+      )}
+    />
+  );
+}
 
 function FinancialData() {
   const queryClient = useQueryClient();
   const fetchWorkspace = useServerFn(getWorkspace);
   const fetchSummary = useServerFn(getSummary);
   const commit = useServerFn(commitImport);
-  const enterDemo = useServerFn(enterDemoBusiness);
   const removeBatch = useServerFn(removeImportBatch);
+  const fetchRecords = useServerFn(listBusinessRecords);
+  const saveRecord = useServerFn(saveBusinessRecord);
+  const removeRecord = useServerFn(deleteBusinessRecord);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { demoMode, enableDemoMode, disableDemoMode } = useDemoMode();
   const [review, setReview] = useState<ByDataset | null>(null);
+  const [lines, setLines] = useState<Lines>(emptyLines());
   const [activeTab, setActiveTab] = useState<DatasetKey>("customers");
+  const [manageTab, setManageTab] = useState<DatasetKey>("customers");
   const [sourceName, setSourceName] = useState<string>("");
-  const [skipped, setSkipped] = useState<Array<{ line: number; reason: string }>>([]);
   const [dragging, setDragging] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [consent, setConsent] = useState(false);
   const [showOnlyIssues, setShowOnlyIssues] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [pendingRecordDelete, setPendingRecordDelete] = useState<{
+    dataset: DatasetKey;
+    id: string;
+  } | null>(null);
+  const [edits, setEdits] = useState<Record<string, ImportRow>>({});
   const [lastResult, setLastResult] = useState<{ inserted: number; updated: number } | null>(null);
   const [buildingTemplate, setBuildingTemplate] = useState(false);
 
@@ -122,21 +179,8 @@ function FinancialData() {
     retry: false,
   });
 
-
-  const demoQuery = useQuery({
-    queryKey: ["demo-business"],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) throw new Error("Not signed in.");
-      return enterDemo({ data: { reload: false } });
-    },
-    enabled: demoMode,
-    retry: false,
-  });
-
-
-  const activeBusiness = demoMode ? (demoQuery.data ?? null) : (workspace.data?.real ?? null);
-  const businessId = activeBusiness?.id ?? null;
+  const businessId = workspace.data?.real.id ?? null;
+  const businessName = workspace.data?.real.name ?? null;
 
   const summary = useQuery({
     queryKey: ["summary", businessId],
@@ -147,11 +191,21 @@ function FinancialData() {
     enabled: !!businessId,
   });
 
-  // Never render or validate against a response belonging to the workspace we just left.
+  const recordsQuery = useQuery({
+    queryKey: ["records", businessId],
+    queryFn: () => {
+      if (!businessId) throw new Error("Workspace not ready yet.");
+      return fetchRecords({ data: { businessId } });
+    },
+    enabled: !!businessId,
+  });
+
   const activeSummary = summary.data?.businessId === businessId ? summary.data : undefined;
   const counts = activeSummary?.counts;
   const totals = activeSummary?.totals;
   const batches = activeSummary?.batches ?? [];
+  const records =
+    recordsQuery.data?.businessId === businessId ? recordsQuery.data.records : undefined;
 
   const validatedByDataset = useMemo(() => {
     const out = {} as Record<DatasetKey, ReturnType<typeof validateRows>>;
@@ -191,176 +245,116 @@ function FinancialData() {
     let total = 0;
     let errors = 0;
     let warnings = 0;
+    const problems: string[] = [];
     for (const key of DATASET_ORDER) {
       for (const row of validatedByDataset[key] ?? []) {
         total++;
-        if (rowHasError(row)) errors++;
+        const rowErrors = row.issues.filter((i) => i.level === "error");
+        if (rowErrors.length > 0) errors++;
         else if (row.issues.some((i) => i.level === "warning")) warnings++;
+        for (const issue of rowErrors) {
+          const field = DATASETS[key].fields.find((f) => f.key === issue.field);
+          const line = lines[key]?.[row.index] ?? row.index + 2;
+          const allowed = field?.options ? ` Allowed: ${field.options.join(", ")}.` : "";
+          problems.push(
+            `${SHEET_NAMES[key]}, row ${line} — ${field?.label ?? issue.field}: ${issue.message}${allowed}`,
+          );
+        }
       }
     }
-    return { total, errors, warnings, valid: total - errors };
-  }, [validatedByDataset]);
+    return { total, errors, warnings, valid: total - errors, problems };
+  }, [validatedByDataset, lines]);
 
   function resetReview() {
     setReview(null);
+    setLines(emptyLines());
     setSourceName("");
-    setSkipped([]);
     setConsent(false);
     setShowOnlyIssues(false);
   }
 
-  function loadTable(headers: string[], rows: string[][], name: string) {
-    const parsed = parseUnified(headers, rows);
-    if (!parsed.hasTypeColumn) {
-      toast.error("This CSV has no record_type column.", {
-        description: "Download the CashTwin template — it uses one file for all record types.",
-      });
-      return;
-    }
-    const totalRows = DATASET_ORDER.reduce((t, k) => t + parsed.byDataset[k].length, 0);
-    if (totalRows === 0) {
-      toast.error("No recognisable records found in that file.");
-      return;
-    }
-    setReview(parsed.byDataset);
-    setSkipped(parsed.skipped);
-    setSourceName(name);
-    setConsent(false);
-    setLastResult(null);
-    setActiveTab(DATASET_ORDER.find((k) => parsed.byDataset[k].length > 0) ?? "customers");
-    toast.success(`Parsed ${totalRows} records from ${name}.`);
-  }
-
   function loadFile(file: File) {
-    const isXlsx = /\.xlsx$/i.test(file.name);
-    if (!isXlsx && !/\.csv$/i.test(file.name) && file.type !== "text/csv") {
-      toast.error("Only .xlsx or .csv files are supported.");
+    if (!/\.xlsx$/i.test(file.name)) {
+      toast.error("Only the CashTwin Excel workbook (.xlsx) can be uploaded.");
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      toast.error("That file is larger than 2 MB. Split it into smaller files.");
+      toast.error("That workbook is larger than 4 MB. Split it into smaller files.");
       return;
     }
-
-    if (isXlsx) {
-      void (async () => {
-        try {
-          const { readWorkbook } = await import("@/lib/import/template");
-          const table = await readWorkbook(file);
-          if (table.headers.length === 0 || table.rows.length === 0) {
-            toast.error("No records found — the Data sheet looks empty.");
-            return;
-          }
-          loadTable(table.headers, table.rows, file.name);
-        } catch {
-          toast.error("That Excel file could not be read.");
-        }
-      })();
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onerror = () => toast.error("We couldn't read that file.");
-    reader.onload = () => {
+    void (async () => {
       try {
-        const table = parseCsv(String(reader.result ?? ""));
-        if (table.headers.length === 0 || table.rows.length === 0) {
-          toast.error("No records found — the file looks empty or malformed.");
+        const { readWorkbook } = await import("@/lib/import/workbook");
+        const parsed = await readWorkbook(file);
+        const totalRows = DATASET_ORDER.reduce((t, k) => t + parsed.byDataset[k].length, 0);
+        if (totalRows === 0) {
+          toast.error("No records found in that workbook.", {
+            description:
+              "Use the CashTwin template — one sheet per section: Customers, Invoices, Receivables, Expenses, Payment History.",
+          });
           return;
         }
-        loadTable(table.headers, table.rows, file.name);
+        setReview(parsed.byDataset);
+        setLines(parsed.lineByDataset);
+        setSourceName(file.name);
+        setConsent(false);
+        setLastResult(null);
+        setActiveTab(DATASET_ORDER.find((k) => parsed.byDataset[k].length > 0) ?? "customers");
+        toast.success(`Parsed ${totalRows} records from ${file.name}.`, {
+          description: parsed.missingSheets.length
+            ? `Sheets not found (skipped): ${parsed.missingSheets.join(", ")}.`
+            : undefined,
+        });
       } catch {
-        toast.error("That CSV could not be parsed.");
+        toast.error("That workbook could not be read.");
       }
-    };
-    reader.readAsText(file);
+    })();
   }
 
-  function saveBlob(blob: Blob, filename: string) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  async function downloadXlsxTemplate() {
+  async function downloadTemplate() {
     setBuildingTemplate(true);
     try {
-      const { buildTemplateWorkbook } = await import("@/lib/import/template");
-      saveBlob(await buildTemplateWorkbook(), "cashtwin-financial-data-template.xlsx");
+      const { buildWorkbookTemplate } = await import("@/lib/import/workbook");
+      const blob = await buildWorkbookTemplate();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "cashtwin-financial-data.xlsx";
+      a.click();
+      URL.revokeObjectURL(url);
     } catch {
-      toast.error("Could not build the Excel template. Use the CSV template instead.");
+      toast.error("Could not build the Excel workbook. Please try again.");
     } finally {
       setBuildingTemplate(false);
     }
   }
 
-  function downloadCsvTemplate() {
-    // Headers only — a blank sheet, so nothing illustrative can be imported by accident.
-    saveBlob(new Blob([toCsv([...UNIFIED_COLUMNS], [])], { type: "text/csv" }), "cashtwin-financial-data-template.csv");
-  }
-
-
   const commitMutation = useMutation({
     mutationFn: async () => {
       if (!businessId) throw new Error("Workspace not ready yet.");
+      if (stats.errors > 0) throw new Error("Fix all blocking errors before confirming.");
       const payload = emptyByDataset();
       for (const key of DATASET_ORDER) {
-        payload[key] = (validatedByDataset[key] ?? [])
-          .filter((r) => !rowHasError(r))
-          .map((r) => r.values);
+        payload[key] = (validatedByDataset[key] ?? []).map((r) => r.values);
       }
       return commit({
-        data: { businessId, sourceName: sourceName || "Manual import", rows: payload },
+        data: { businessId, sourceName: sourceName || "Excel import", rows: payload },
       });
     },
     onSuccess: (result) => {
       setConfirmOpen(false);
-      const remaining = emptyByDataset();
-      let remainingCount = 0;
-      for (const key of DATASET_ORDER) {
-        const bad = (validatedByDataset[key] ?? []).filter(rowHasError).map((r) => r.values);
-        remaining[key] = bad;
-        remainingCount += bad.length;
-      }
       setLastResult({ inserted: result.totalInserted, updated: result.totalUpdated });
-      if (remainingCount > 0) {
-        setReview(remaining);
-        setConsent(false);
-      } else {
-        resetReview();
-      }
+      resetReview();
       queryClient.invalidateQueries({ queryKey: ["summary", businessId] });
+      queryClient.invalidateQueries({ queryKey: ["records", businessId] });
       queryClient.invalidateQueries({ queryKey: ["digital-twin", businessId] });
       toast.success(
         `Confirmed ${result.totalInserted} new and ${result.totalUpdated} updated record(s).`,
-        {
-          description: remainingCount
-            ? `${remainingCount} row(s) still need corrections and were kept in review.`
-            : "These records are now trusted CashTwin financial data.",
-        },
+        { description: "These records are now trusted CashTwin financial data." },
       );
     },
     onError: (error: Error) =>
       toast.error(error.message || "We couldn't confirm this import. Please try again."),
-  });
-
-  const demoMutation = useMutation({
-    mutationFn: (reload: boolean) => enterDemo({ data: { reload } }),
-    onSuccess: (business, reload) => {
-      resetReview();
-      setLastResult(null);
-      enableDemoMode();
-      queryClient.setQueryData(["demo-business"], business);
-      queryClient.invalidateQueries({ queryKey: ["summary", business.id] });
-      queryClient.invalidateQueries({ queryKey: ["digital-twin", business.id] });
-      toast.success(reload ? "Demo business reloaded." : "Demo business loaded.", {
-        description: "Sample data lives in its own workspace — your real data is untouched.",
-      });
-    },
-    onError: (error: Error) => toast.error(error.message || "Could not load the demo business."),
   });
 
   const deleteMutation = useMutation({
@@ -368,83 +362,56 @@ function FinancialData() {
     onSuccess: () => {
       setPendingDelete(null);
       queryClient.invalidateQueries({ queryKey: ["summary", businessId] });
+      queryClient.invalidateQueries({ queryKey: ["records", businessId] });
       queryClient.invalidateQueries({ queryKey: ["digital-twin", businessId] });
       toast.success("Import removed.");
     },
     onError: (error: Error) => toast.error(error.message || "Could not remove that import."),
   });
 
-  async function exitDemo() {
-    const realBusinessId = workspace.data?.real.id;
-    disableDemoMode();
-    resetReview();
-    setLastResult(null);
-    await queryClient.cancelQueries({ queryKey: ["demo-business"] });
-    queryClient.removeQueries({ queryKey: ["demo-business"] });
-    queryClient.removeQueries({ queryKey: ["digital-twin"] });
-    if (realBusinessId) {
-      await queryClient.invalidateQueries({ queryKey: ["summary", realBusinessId] });
-    }
-    toast.success("Back in your real business.");
-  }
+  const saveRecordMutation = useMutation({
+    mutationFn: (vars: { dataset: DatasetKey; id: string; values: ImportRow }) =>
+      saveRecord({ data: { businessId: businessId!, ...vars } }),
+    onSuccess: (_result, vars) => {
+      setEdits((prev) => {
+        const next = { ...prev };
+        delete next[`${vars.dataset}:${vars.id}`];
+        return next;
+      });
+      queryClient.invalidateQueries({ queryKey: ["records", businessId] });
+      queryClient.invalidateQueries({ queryKey: ["summary", businessId] });
+      queryClient.invalidateQueries({ queryKey: ["digital-twin", businessId] });
+      toast.success("Record saved — your forecast and risk analysis are up to date.");
+    },
+    onError: (error: Error) => toast.error(error.message || "Could not save this record."),
+  });
 
-  const busy = commitMutation.isPending || demoMutation.isPending;
+  const deleteRecordMutation = useMutation({
+    mutationFn: (vars: { dataset: DatasetKey; id: string }) =>
+      removeRecord({ data: { businessId: businessId!, ...vars } }),
+    onSuccess: () => {
+      setPendingRecordDelete(null);
+      queryClient.invalidateQueries({ queryKey: ["records", businessId] });
+      queryClient.invalidateQueries({ queryKey: ["summary", businessId] });
+      queryClient.invalidateQueries({ queryKey: ["digital-twin", businessId] });
+      toast.success("Record removed.");
+    },
+    onError: (error: Error) => toast.error(error.message || "Could not remove this record."),
+  });
+
+  const busy = commitMutation.isPending;
   const spec = DATASETS[activeTab];
   const activeRows = validatedByDataset[activeTab] ?? [];
   const visibleRows = showOnlyIssues ? activeRows.filter((r) => r.issues.length > 0) : activeRows;
+  const manageSpec = DATASETS[manageTab];
+  const manageRows = records?.[manageTab] ?? [];
 
   return (
     <>
       <PageHeader
         title="Financial Data"
-        description="One CSV in: parse → validate → review → correct → confirm. Nothing becomes trusted CashTwin data until you approve it."
-        actions={
-          demoMode ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => demoMutation.mutate(true)}
-                disabled={busy}
-              >
-                {demoMutation.isPending ? (
-                  <Loader2 className="mr-1.5 size-4 animate-spin" />
-                ) : (
-                  <RotateCcw className="mr-1.5 size-4" />
-                )}
-                Reload demo
-              </Button>
-              <Button size="sm" variant="ghost" onClick={exitDemo} disabled={busy}>
-                <LogOut className="mr-1.5 size-4" /> Exit demo
-              </Button>
-            </div>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => demoMutation.mutate(false)}
-              disabled={busy || !workspace.data}
-            >
-              {demoMutation.isPending ? (
-                <Loader2 className="mr-1.5 size-4 animate-spin" />
-              ) : (
-                <Sparkles className="mr-1.5 size-4" />
-              )}
-              Load demo business
-            </Button>
-          )
-        }
+        description="Upload your financial data workbook: parse → validate → review → correct → confirm. After import you can edit or remove records directly in CashTwin."
       />
-
-      {demoMode ? (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-          <FlaskConical className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
-          <span className="font-medium">Demo mode — sample business</span>
-          <span className="text-muted-foreground">
-            Illustrative data in a separate workspace. Your real business data is unchanged.
-          </span>
-        </div>
-      ) : null}
 
       <div className="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {DATASET_ORDER.map((key) => (
@@ -472,32 +439,21 @@ function FinancialData() {
         <CardHeader className="gap-2">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <CardTitle className="text-base">Unified CSV import</CardTitle>
+              <CardTitle className="text-base">Excel workbook import</CardTitle>
               <CardDescription className="mt-1">
-                One template covers customers, invoices, receivables, expenses and payment history.
-                The <code className="font-mono text-xs">record_type</code> column decides where each
-                row belongs. The Excel template has dropdowns for every status, recurrence and
-                direction field, plus an Instructions sheet; CSV uploads remain fully supported.
+                One workbook, one sheet per section — Customers, Invoices, Receivables, Expenses and
+                Payment History. Every dropdown matches CashTwin exactly, and the Instructions sheet
+                lists required fields, formats and allowed values.
               </CardDescription>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={downloadXlsxTemplate}
-                disabled={buildingTemplate}
-              >
-                {buildingTemplate ? (
-                  <Loader2 className="mr-1.5 size-4 animate-spin" />
-                ) : (
-                  <Download className="mr-1.5 size-4" />
-                )}
-                Excel template (.xlsx)
-              </Button>
-              <Button size="sm" variant="ghost" onClick={downloadCsvTemplate}>
-                <Download className="mr-1.5 size-4" /> Blank CSV
-              </Button>
-            </div>
+            <Button size="sm" variant="secondary" onClick={downloadTemplate} disabled={buildingTemplate}>
+              {buildingTemplate ? (
+                <Loader2 className="mr-1.5 size-4 animate-spin" />
+              ) : (
+                <Download className="mr-1.5 size-4" />
+              )}
+              Download workbook (.xlsx)
+            </Button>
           </div>
         </CardHeader>
 
@@ -524,26 +480,25 @@ function FinancialData() {
                 <div className="mb-4 flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm">
                   <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
                   <span>
-                    Import confirmed — {lastResult.inserted} new, {lastResult.updated} updated. Your
-                    data summary above is up to date.
+                    Import confirmed — {lastResult.inserted} new, {lastResult.updated} updated.
                   </span>
                 </div>
               ) : null}
               <FileSpreadsheet className="size-8 text-muted-foreground" aria-hidden />
-              <p className="mt-3 text-sm font-medium">Drop your CashTwin .xlsx or .csv here</p>
+              <p className="mt-3 text-sm font-medium">Upload your financial data workbook</p>
               <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — download the
-                template if you're unsure of the columns.
+                CashTwin Excel workbook (.xlsx), up to 4 MB. Download the workbook first if you don't
+                have one yet.
               </p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <div className="mt-4">
                 <Button size="sm" onClick={() => fileInputRef.current?.click()}>
-                  <Upload className="mr-1.5 size-4" /> Choose file
+                  <Upload className="mr-1.5 size-4" /> Choose workbook
                 </Button>
               </div>
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".xlsx,.csv,text/csv"
+                accept=".xlsx"
                 className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
@@ -578,44 +533,44 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
                   <Button
                     size="sm"
                     onClick={() => setConfirmOpen(true)}
-                    disabled={stats.valid === 0 || busy}
+                    disabled={stats.errors > 0 || stats.total === 0 || busy}
+                    title={
+                      stats.errors > 0
+                        ? "Fix every blocking error before confirming this import."
+                        : undefined
+                    }
                   >
-                    Confirm {stats.valid} record{stats.valid === 1 ? "" : "s"}
+                    Confirm import
                   </Button>
                 </div>
               </div>
 
-              {skipped.length > 0 ? (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-                  <AlertTriangle
-                    className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400"
-                    aria-hidden
-                  />
-                  <p>
-                    {skipped.length} CSV row{skipped.length === 1 ? "" : "s"} were not recognised and
-                    are not part of this import: {skipped.slice(0, 3).map((s) => `line ${s.line} — ${s.reason}`).join("; ")}
-                    {skipped.length > 3 ? " …" : ""}
-                  </p>
-                </div>
-              ) : null}
-
               {stats.errors > 0 ? (
-                <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-                  <p>
-                    {stats.errors} row{stats.errors === 1 ? "" : "s"} can't be imported yet. Fix the
-                    highlighted fields — invalid rows are never discarded silently, and only valid
-                    rows are confirmed.
-                  </p>
+                <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+                    <p>
+                      Import blocked: {stats.errors} row{stats.errors === 1 ? "" : "s"} have missing
+                      or invalid required data. Nothing is imported until every error is fixed.
+                    </p>
+                  </div>
+                  <ul className="ml-6 list-disc space-y-0.5 text-xs">
+                    {stats.problems.slice(0, 8).map((problem, i) => (
+                      <li key={i}>{problem}</li>
+                    ))}
+                    {stats.problems.length > 8 ? (
+                      <li>…and {stats.problems.length - 8} more.</li>
+                    ) : null}
+                  </ul>
                 </div>
               ) : null}
 
               <div className="overflow-x-auto pb-1">
                 <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as DatasetKey)}>
-                  <TabsList aria-label="Record type">
+                  <TabsList aria-label="Workbook sheet">
                     {DATASET_ORDER.map((key) => (
                       <TabsTrigger key={key} value={key}>
-                        {DATASETS[key].label}
+                        {SHEET_NAMES[key]}
                         <span className="ml-1.5 font-mono text-[0.6875rem] tabular-nums text-muted-foreground">
                           {(review[key] ?? []).length}
                         </span>
@@ -629,7 +584,7 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
                 <table className="w-full min-w-[720px] text-sm">
                   <thead className="bg-muted/40 text-left">
                     <tr>
-                      <th className="w-10 px-3 py-2 text-xs font-medium text-muted-foreground">#</th>
+                      <th className="w-16 px-3 py-2 text-xs font-medium text-muted-foreground">Row</th>
                       {spec.fields.map((f) => (
                         <th key={f.key} className="px-3 py-2 text-xs font-medium text-muted-foreground">
                           {f.label}
@@ -647,7 +602,9 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
                           key={row.index}
                           className={cn("border-t align-top", bad && "bg-destructive/5")}
                         >
-                          <td className="px-3 py-2 text-xs text-muted-foreground">{row.index + 1}</td>
+                          <td className="px-3 py-2 text-xs text-muted-foreground">
+                            {lines[activeTab]?.[row.index] ?? row.index + 2}
+                          </td>
                           {spec.fields.map((field) => {
                             const issues = row.issues.filter((i) => i.field === field.key);
                             const hasError = issues.some((i) => i.level === "error");
@@ -665,36 +622,13 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
                               );
                             return (
                               <td key={field.key} className="min-w-[9rem] px-2 py-1.5">
-                                {field.type === "select" && field.options ? (
-                                  <Select {...(value ? { value } : {})} onValueChange={update}>
-                                    <SelectTrigger
-                                      className={cn("h-8 text-xs", hasError && "border-destructive")}
-                                    >
-                                      <SelectValue placeholder="Select" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {field.options.map((o) => (
-                                        <SelectItem key={o} value={o}>
-                                          {o.replace(/_/g, " ")}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                ) : (
-                                  <Input
-                                    value={value}
-                                    onChange={(e) => update(e.target.value)}
-                                    type={field.type === "date" ? "date" : "text"}
-                                    inputMode={field.type === "number" ? "decimal" : undefined}
-                                    aria-label={`${field.label}, row ${row.index + 1}`}
-                                    aria-invalid={hasError || undefined}
-                                    className={cn(
-                                      "h-8 text-xs",
-                                      field.type === "number" && "font-mono tabular-nums",
-                                      hasError && "border-destructive focus-visible:ring-destructive",
-                                    )}
-                                  />
-                                )}
+                                <FieldEditor
+                                  field={field}
+                                  value={value}
+                                  invalid={hasError}
+                                  onChange={update}
+                                  label={`${field.label}, row ${row.index + 1}`}
+                                />
                                 {issues.map((issue, i) => (
                                   <p
                                     key={i}
@@ -706,6 +640,9 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
                                     )}
                                   >
                                     {issue.message}
+                                    {issue.level === "error" && field.options
+                                      ? ` Allowed: ${field.options.join(", ")}.`
+                                      : ""}
                                   </p>
                                 ))}
                               </td>
@@ -742,25 +679,117 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
                           colSpan={spec.fields.length + 2}
                           className="px-3 py-6 text-center text-sm text-muted-foreground"
                         >
-                          No {spec.label.toLowerCase()} rows in this file.
+                          No rows on the {SHEET_NAMES[activeTab]} sheet.
                         </td>
                       </tr>
                     ) : null}
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  setReview((prev) =>
-                    prev ? { ...prev, [activeTab]: [...prev[activeTab], emptyRow(activeTab)] } : prev,
-                  )
-                }
-              >
-                Add a {spec.label.toLowerCase()} row manually
-              </Button>
+      <Card className="mt-4">
+        <CardHeader>
+          <CardTitle className="text-base">Your financial records</CardTitle>
+          <CardDescription>
+            Edit or remove any confirmed record directly here — no need to change the workbook.
+            Changes update your forecast and risk analysis immediately.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="overflow-x-auto pb-1">
+            <Tabs value={manageTab} onValueChange={(v) => setManageTab(v as DatasetKey)}>
+              <TabsList aria-label="Record type">
+                {DATASET_ORDER.map((key) => (
+                  <TabsTrigger key={key} value={key}>
+                    {DATASETS[key].label}
+                    <span className="ml-1.5 font-mono text-[0.6875rem] tabular-nums text-muted-foreground">
+                      {records ? records[key].length : "—"}
+                    </span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
+
+          {recordsQuery.isPending ? (
+            <p className="text-sm text-muted-foreground">Loading your records…</p>
+          ) : manageRows.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No {manageSpec.label.toLowerCase()} yet — upload your workbook above.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full min-w-[720px] text-sm">
+                <thead className="bg-muted/40 text-left">
+                  <tr>
+                    {manageSpec.fields.map((f) => (
+                      <th key={f.key} className="px-3 py-2 text-xs font-medium text-muted-foreground">
+                        {f.label}
+                      </th>
+                    ))}
+                    <th className="w-24 px-3 py-2" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {manageRows.map((record) => {
+                    const editKey = `${manageTab}:${record.id}`;
+                    const current = edits[editKey] ?? record.values;
+                    const dirty = !!edits[editKey];
+                    return (
+                      <tr key={record.id} className="border-t align-top">
+                        {manageSpec.fields.map((field) => (
+                          <td key={field.key} className="min-w-[9rem] px-2 py-1.5">
+                            <FieldEditor
+                              field={field}
+                              value={current[field.key] ?? ""}
+                              label={`${field.label} for this ${manageSpec.label.toLowerCase()} record`}
+                              onChange={(next) =>
+                                setEdits((prev) => ({
+                                  ...prev,
+                                  [editKey]: { ...current, [field.key]: next },
+                                }))
+                              }
+                            />
+                          </td>
+                        ))}
+                        <td className="whitespace-nowrap px-2 py-1.5">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="size-8"
+                            aria-label="Save record"
+                            disabled={!dirty || saveRecordMutation.isPending}
+                            onClick={() =>
+                              saveRecordMutation.mutate({
+                                dataset: manageTab,
+                                id: record.id,
+                                values: current,
+                              })
+                            }
+                          >
+                            <Save className={cn("size-3.5", dirty && "text-primary")} />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="size-8"
+                            aria-label="Remove record"
+                            onClick={() =>
+                              setPendingRecordDelete({ dataset: manageTab, id: record.id })
+                            }
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </CardContent>
@@ -770,8 +799,8 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
         <CardHeader>
           <CardTitle className="text-base">Confirmed imports</CardTitle>
           <CardDescription>
-            Each confirmed CSV is kept as an import batch. Removing a batch removes only the records
-            it created.
+            Each confirmed workbook is kept as an import batch. Removing a batch removes only the
+            records it created.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -780,17 +809,13 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
           ) : (
             <ul className="divide-y rounded-lg border">
               {batches.map((batch) => (
-                <li
-                  key={batch.id}
-                  className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm"
-                >
+                <li key={batch.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm">
                   <span className="truncate font-medium">{batch.source_name}</span>
                   <span className="text-xs text-muted-foreground">
                     {new Date(batch.created_at).toLocaleString()}
                   </span>
                   <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                    {Object.values(batch.counts ?? {}).reduce((t, n) => t + Number(n || 0), 0)}{" "}
-                    records
+                    {Object.values(batch.counts ?? {}).reduce((t, n) => t + Number(n || 0), 0)} records
                   </span>
                   <Button
                     size="sm"
@@ -807,12 +832,7 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
         </CardContent>
       </Card>
 
-      <FinancialStatePanel
-        businessId={businessId}
-        workspaceLabel={demoMode ? "demo business" : "real business"}
-      />
-
-
+      <FinancialStatePanel businessId={businessId} workspaceLabel={businessName ?? "your business"} />
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>
@@ -821,16 +841,16 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
               <ShieldCheck className="size-4 text-primary" aria-hidden /> Confirm import
             </DialogTitle>
             <DialogDescription>
-              {stats.valid} valid record{stats.valid === 1 ? "" : "s"} will be saved to{" "}
-              <span className="font-medium">{activeBusiness?.name}</span>
-              {demoMode ? " (demo business)" : ""}. Rows with errors stay in review.
+              {stats.total} record{stats.total === 1 ? "" : "s"} will be saved to{" "}
+              <span className="font-medium">{businessName}</span>. Review and validation are complete
+              — no blocking errors remain.
             </DialogDescription>
           </DialogHeader>
           <div className="flex items-start gap-2 rounded-lg border bg-muted/20 p-3">
             <Checkbox id="consent" checked={consent} onCheckedChange={(v) => setConsent(v === true)} />
             <Label htmlFor="consent" className="text-sm font-normal leading-snug">
-              I authorise CashTwin to use this financial data for cash-flow planning and analysis for
-              this business. I can correct or remove it later.
+              I have reviewed and confirmed this financial data, and authorise CashTwin to use it for
+              cash-flow planning and analysis for this business.
             </Label>
           </div>
           <DialogFooter>
@@ -839,7 +859,7 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
             </Button>
             <Button
               onClick={() => commitMutation.mutate()}
-              disabled={!consent || commitMutation.isPending}
+              disabled={!consent || stats.errors > 0 || commitMutation.isPending}
             >
               {commitMutation.isPending ? (
                 <Loader2 className="mr-1.5 size-4 animate-spin" />
@@ -857,8 +877,8 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
           <DialogHeader>
             <DialogTitle>Remove this import?</DialogTitle>
             <DialogDescription>
-              Only the records created by this import batch are removed. Other imports and customers
-              referenced elsewhere are kept.
+              Only the records created by this import batch are removed. This may change your
+              forecast and risk analysis.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -876,10 +896,38 @@ Excel (.xlsx) or CSV, up to 2 MB. Headers are matched deterministically — down
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog
+        open={!!pendingRecordDelete}
+        onOpenChange={(open) => !open && setPendingRecordDelete(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Remove this record?</DialogTitle>
+            <DialogDescription>
+              Removing this record may change your forecast and risk analysis. Linked records are not
+              deleted automatically.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setPendingRecordDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() =>
+                pendingRecordDelete && deleteRecordMutation.mutate(pendingRecordDelete)
+              }
+              disabled={deleteRecordMutation.isPending}
+            >
+              {deleteRecordMutation.isPending ? (
+                <Loader2 className="mr-1.5 size-4 animate-spin" />
+              ) : null}
+              Remove record
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
-}
-
-function formatInr(value: number): string {
-  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(value);
 }
