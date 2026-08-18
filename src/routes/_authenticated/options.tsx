@@ -68,7 +68,7 @@ function Delta({ value, currency }: { value: number | null; currency: string }) 
   );
 }
 
-function MetricRow({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
+function MetricRow({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string | undefined }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 border-b border-border/60 py-2 last:border-0">
       <div className="min-w-0">
