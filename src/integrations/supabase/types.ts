@@ -54,6 +54,7 @@ export type Database = {
           address: Json | null
           created_at: string
           currency: string
+          forecast_horizon_days: number
           founded_date: string | null
           gstin: string | null
           id: string
@@ -71,6 +72,7 @@ export type Database = {
           address?: Json | null
           created_at?: string
           currency?: string
+          forecast_horizon_days?: number
           founded_date?: string | null
           gstin?: string | null
           id?: string
@@ -88,6 +90,7 @@ export type Database = {
           address?: Json | null
           created_at?: string
           currency?: string
+          forecast_horizon_days?: number
           founded_date?: string | null
           gstin?: string | null
           id?: string
