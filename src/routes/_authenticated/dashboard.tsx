@@ -107,31 +107,32 @@ function Dashboard() {
     const data = records.data?.businessId === businessId ? records.data.records : null;
     if (!data) return [];
     const items: ActivityItem[] = [];
+    const g = (v: Record<string, string>, k: string) => v[k] ?? "";
     for (const r of data.invoices) {
       items.push({
         id: `inv-${r.id}`,
-        date: r.values.issue_date || r.values.due_date || "",
-        label: `Invoice ${r.values.invoice_number}`,
-        detail: `${r.values.customer || "Unlinked"} · ${r.values.status || "outstanding"}`,
-        amount: Number(r.values.amount) || 0,
+        date: g(r.values, "issue_date") || g(r.values, "due_date"),
+        label: `Invoice ${g(r.values, "invoice_number")}`,
+        detail: `${g(r.values, "customer") || "Unlinked"} · ${g(r.values, "status") || "outstanding"}`,
+        amount: Number(g(r.values, "amount")) || 0,
       });
     }
     for (const r of data.payments) {
       items.push({
         id: `pay-${r.id}`,
-        date: r.values.payment_date || "",
-        label: r.values.direction === "out" ? "Payment sent" : "Payment received",
-        detail: r.values.customer || r.values.invoice_number || "Payment history",
-        amount: Number(r.values.amount) || 0,
+        date: g(r.values, "payment_date"),
+        label: g(r.values, "direction") === "out" ? "Payment sent" : "Payment received",
+        detail: g(r.values, "customer") || g(r.values, "invoice_number") || "Payment history",
+        amount: Number(g(r.values, "amount")) || 0,
       });
     }
     for (const r of data.expenses) {
       items.push({
         id: `exp-${r.id}`,
-        date: r.values.next_due_date || "",
-        label: r.values.name,
-        detail: `Expense · ${r.values.frequency || "one_time"}`,
-        amount: Number(r.values.amount) || 0,
+        date: g(r.values, "next_due_date"),
+        label: g(r.values, "name") || "Expense",
+        detail: `Expense · ${g(r.values, "frequency") || "one_time"}`,
+        amount: Number(g(r.values, "amount")) || 0,
       });
     }
     return items
