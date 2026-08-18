@@ -23,12 +23,12 @@ async function assertMember(supabase: Client, userId: string, businessId: string
  * Loads confirmed, business-scoped financial data and runs the deterministic
  * engine. Every query is filtered by business_id on top of RLS.
  */
-export async function computeDigitalTwin(
+export async function loadTwinInput(
   supabase: Client,
   userId: string,
   businessId: string,
   options: { horizonDays?: number; asOf?: string } = {},
-): Promise<TwinState> {
+): Promise<TwinInput> {
   await assertMember(supabase, userId, businessId);
 
   const [business, customers, invoices, receivables, expenses, payments] = await Promise.all([
@@ -116,7 +116,17 @@ export async function computeDigitalTwin(
     })),
   };
 
-  return buildDigitalTwin(input);
+  return input;
+}
+
+/** Runs the deterministic engine over the business's confirmed data. */
+export async function computeDigitalTwin(
+  supabase: Client,
+  userId: string,
+  businessId: string,
+  options: { horizonDays?: number; asOf?: string } = {},
+): Promise<TwinState> {
+  return buildDigitalTwin(await loadTwinInput(supabase, userId, businessId, options));
 }
 
 /** Stores (or clears) the confirmed starting cash balance for a business. */
