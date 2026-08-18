@@ -67,8 +67,8 @@ function ComparisonRow({
   baseline: string;
   stressed: string;
   changed: boolean;
-  hint?: string;
-  tone?: string;
+  hint?: string | undefined;
+  tone?: string | undefined;
 }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3 border-b border-border/60 py-2.5 last:border-0">
