@@ -1,7 +1,9 @@
 import { createStart, createCsrfMiddleware, createMiddleware } from "@tanstack/react-start";
 
 import { renderErrorPage } from "./lib/error-page";
-import { attachSupabaseAuth } from "@/integrations/supabase/auth-attacher";
+// Project-specific bearer middleware: waits for session restore before
+// attaching the token, replacing the generated attachSupabaseAuth.
+import { attachSupabaseAuthWhenReady } from "@/lib/auth-attacher";
 
 const errorMiddleware = createMiddleware().server(async ({ next }) => {
   try {
