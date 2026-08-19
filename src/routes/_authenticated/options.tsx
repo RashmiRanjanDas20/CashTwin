@@ -15,7 +15,6 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
-import { supabase } from "@/integrations/supabase/client";
 import { useActiveTwin } from "@/hooks/useActiveTwin";
 import { formatDate, inr } from "@/lib/format";
 import { getTwinInput } from "@/lib/twin.functions";
