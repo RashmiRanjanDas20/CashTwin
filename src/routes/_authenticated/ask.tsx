@@ -147,6 +147,12 @@ function Ask() {
         title="Ask CashTwin"
         description="Answers are grounded in the figures CashTwin has already calculated from your confirmed data — never invented numbers."
         actions={
+          <>
+            {hasStress ? (
+              <Button variant={useStress ? "default" : "outline"} size="sm" onClick={toggleContext}>
+                {useStress ? "Use Baseline Scenario" : "Use Stress Lab Scenario"}
+              </Button>
+            ) : null}
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="outline" size="sm" disabled={turns.length === 0 || mutation.isPending}>
