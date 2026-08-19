@@ -140,6 +140,8 @@ export function clearTwinSessionState() {
   try {
     window.sessionStorage.removeItem(KEY);
     window.sessionStorage.removeItem(CHAT_KEY);
+    window.sessionStorage.removeItem(CONTEXT_KEY);
+
   } catch {
     /* ignore */
   }
