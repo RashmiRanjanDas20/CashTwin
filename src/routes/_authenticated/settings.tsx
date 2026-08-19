@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { useActiveTwin } from "@/hooks/useActiveTwin";
 import { getBusinessProfile, saveBusinessProfile } from "@/lib/profile.functions";
+import { requireAccessToken } from "@/lib/supabase-session";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
@@ -49,11 +50,14 @@ function Settings() {
 
   const profile = useQuery({
     queryKey: ["business-profile", businessId],
-    queryFn: () => {
+    queryFn: async () => {
       if (!businessId) throw new Error("Workspace not ready yet.");
+      await requireAccessToken();
       return fetchProfile({ data: { businessId } });
     },
     enabled: !!businessId,
+    retry: 2,
+    retryDelay: (attempt: number) => Math.min(1_000 * 2 ** attempt, 4_000),
   });
 
   const [name, setName] = useState("");

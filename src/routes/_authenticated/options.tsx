@@ -15,7 +15,6 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
-import { supabase } from "@/integrations/supabase/client";
 import { useActiveTwin } from "@/hooks/useActiveTwin";
 import { formatDate, inr } from "@/lib/format";
 import { getTwinInput } from "@/lib/twin.functions";
@@ -27,6 +26,7 @@ import {
   type DecisionParams,
 } from "@/lib/twin/decisions";
 import { readStressScenario } from "@/lib/twin/stress-store";
+import { requireAccessToken } from "@/lib/supabase-session";
 
 export const Route = createFileRoute("/_authenticated/options")({
   head: () => ({
@@ -141,8 +141,7 @@ function Decisions() {
   const inputQuery = useQuery({
     queryKey: ["twin-input", businessId],
     queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) throw new Error("Not signed in.");
+      await requireAccessToken();
       return fetchInput({ data: { businessId: businessId!, horizonDays: 90 } });
     },
     enabled: !!businessId,

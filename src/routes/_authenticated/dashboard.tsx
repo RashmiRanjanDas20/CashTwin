@@ -28,6 +28,7 @@ import { formatDate, inr } from "@/lib/format";
 import { analyzeForecastRisk, type Level } from "@/lib/twin/risk";
 import { getBusinessProfile } from "@/lib/profile.functions";
 import { listBusinessRecords } from "@/lib/records.functions";
+import { requireAccessToken } from "@/lib/supabase-session";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -66,27 +67,33 @@ function levelVariant(level: Level): "secondary" | "outline" | "destructive" {
 type ActivityItem = { id: string; date: string; label: string; detail: string; amount: number };
 
 function Dashboard() {
-  const { twin, businessId, isPending, isError } = useActiveTwin();
+  const { twin, businessId, isPending, isError, retry, isRetrying } = useActiveTwin();
   const fetchProfile = useServerFn(getBusinessProfile);
   const fetchRecords = useServerFn(listBusinessRecords);
   const [horizon, setHorizon] = useState<string | null>(null);
 
   const profile = useQuery({
     queryKey: ["business-profile", businessId],
-    queryFn: () => {
+    queryFn: async () => {
       if (!businessId) throw new Error("Workspace not ready yet.");
+      await requireAccessToken();
       return fetchProfile({ data: { businessId } });
     },
     enabled: !!businessId,
+    retry: 2,
+    retryDelay: (attempt: number) => Math.min(1_000 * 2 ** attempt, 4_000),
   });
 
   const records = useQuery({
     queryKey: ["business-records", businessId],
-    queryFn: () => {
+    queryFn: async () => {
       if (!businessId) throw new Error("Workspace not ready yet.");
+      await requireAccessToken();
       return fetchRecords({ data: { businessId } });
     },
     enabled: !!businessId,
+    retry: 2,
+    retryDelay: (attempt: number) => Math.min(1_000 * 2 ** attempt, 4_000),
   });
 
   // The saved Settings horizon is the default view; the tabs override it locally.
@@ -159,9 +166,14 @@ function Dashboard() {
       />
 
       {isError ? (
-        <Card className="mb-6">
-          <CardContent className="p-5 text-sm text-destructive">
-            Your dashboard could not be calculated for this workspace.
+        <Card className="mb-6 border-destructive/40">
+          <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-destructive">
+              Unable to load your financial data. No figures are shown until the real data loads.
+            </p>
+            <Button size="sm" variant="outline" onClick={retry} disabled={isRetrying}>
+              {isRetrying ? "Retrying…" : "Retry"}
+            </Button>
           </CardContent>
         </Card>
       ) : null}

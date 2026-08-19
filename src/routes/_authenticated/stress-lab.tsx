@@ -13,7 +13,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
-import { supabase } from "@/integrations/supabase/client";
 import { useActiveTwin } from "@/hooks/useActiveTwin";
 import { formatDate, inr } from "@/lib/format";
 import { getTwinInput } from "@/lib/twin.functions";
@@ -21,6 +20,7 @@ import type { TwinScenario } from "@/lib/twin/engine";
 import { RESILIENCE_DISCLAIMER, type Level } from "@/lib/twin/risk";
 import { buildScenarioComparison } from "@/lib/twin/scenario";
 import { readStressScenario, saveStressScenario } from "@/lib/twin/stress-store";
+import { requireAccessToken } from "@/lib/supabase-session";
 
 export const Route = createFileRoute("/_authenticated/stress-lab")({
   head: () => ({
@@ -107,8 +107,7 @@ function StressLab() {
   const inputQuery = useQuery({
     queryKey: ["twin-input", businessId],
     queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) throw new Error("Not signed in.");
+      await requireAccessToken();
       return fetchInput({ data: { businessId: businessId!, horizonDays: 90 } });
     },
     enabled: !!businessId,
