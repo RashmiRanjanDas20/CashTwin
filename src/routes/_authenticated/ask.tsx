@@ -18,9 +18,12 @@ import { useActiveTwin } from "@/hooks/useActiveTwin";
 import { askCashTwin } from "@/lib/ask.functions";
 import {
   clearAskConversation,
+  isStressScenarioActive,
   readAskConversation,
+  readContextChoice,
   readStressScenario,
   saveAskConversation,
+  saveContextChoice,
 } from "@/lib/twin/stress-store";
 import {
   AlertDialog,
@@ -74,6 +77,11 @@ function Ask() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [useStress, setUseStress] = useState(false);
+
+  // The active Stress Lab scenario, read (never written) from existing state.
+  const stressScenario = businessId ? readStressScenario(businessId) : null;
+  const hasStress = isStressScenarioActive(stressScenario);
 
   // Restore the active conversation for this session (navigation + refresh).
   useEffect(() => {
@@ -81,6 +89,19 @@ function Ask() {
     setTurns(readAskConversation(businessId));
     setHydrated(true);
   }, [businessId, hydrated]);
+
+  // Restore this feature's own context choice (Ask CashTwin only).
+  useEffect(() => {
+    setUseStress(hasStress && readContextChoice(businessId, "ask"));
+  }, [businessId, hasStress]);
+
+  const toggleContext = () => {
+    setUseStress((v) => {
+      const next = !v;
+      saveContextChoice(businessId, "ask", next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!hydrated) return;
@@ -90,12 +111,14 @@ function Ask() {
   const mutation = useMutation({
     mutationFn: async (q: string) => {
       if (!businessId) throw new Error("Your workspace is still loading. Please try again in a moment.");
-      const scenario = readStressScenario(businessId);
+      const active = readStressScenario(businessId);
+      const scenario = useStress && isStressScenarioActive(active) ? active : null;
       // Recent turns give continuity; the server always rebuilds the financial
       // context from the CURRENT confirmed data.
       const history = turns.slice(-3).map((t) => ({ question: t.question, answer: t.answer }));
-      return ask({ data: { businessId, question: q, scenario: scenario ?? null, history } });
+      return ask({ data: { businessId, question: q, scenario, history } });
     },
+
     onSuccess: (result, q) => {
       setTurns((prev) => [
         ...prev,
@@ -124,6 +147,12 @@ function Ask() {
         title="Ask CashTwin"
         description="Answers are grounded in the figures CashTwin has already calculated from your confirmed data — never invented numbers."
         actions={
+          <>
+            {hasStress ? (
+              <Button variant={useStress ? "default" : "outline"} size="sm" onClick={toggleContext}>
+                {useStress ? "Use Baseline Scenario" : "Use Stress Lab Scenario"}
+              </Button>
+            ) : null}
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="outline" size="sm" disabled={turns.length === 0 || mutation.isPending}>
@@ -153,6 +182,7 @@ function Ask() {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
+          </>
         }
       />
 

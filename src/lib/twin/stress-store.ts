@@ -40,7 +40,62 @@ export function readStressScenario(businessId: string | null): TwinScenario | nu
   }
 }
 
+/** True when the stored scenario actually differs from baseline assumptions. */
+export function isStressScenarioActive(scenario: TwinScenario | null): boolean {
+  return (
+    !!scenario &&
+    (scenario.paymentDelayDays !== 0 ||
+      scenario.revenueShockPercent !== 0 ||
+      scenario.expenseShockPercent !== 0)
+  );
+}
+
+/**
+ * Feature-local context choice (Decisions / Ask CashTwin). This only records
+ * which already-existing context a feature reads — it never creates, edits or
+ * clears a scenario, and never touches financial data.
+ */
+export type TwinContextFeature = "decisions" | "ask";
+const CONTEXT_KEY = "cashtwin.context-choice";
+
+type ContextMap = Partial<Record<TwinContextFeature, boolean>> & { businessId?: string };
+
+function readContextMap(): ContextMap {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.sessionStorage.getItem(CONTEXT_KEY);
+    return raw ? (JSON.parse(raw) as ContextMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function readContextChoice(businessId: string | null, feature: TwinContextFeature): boolean {
+  if (!businessId) return false;
+  const map = readContextMap();
+  return map.businessId === businessId && map[feature] === true;
+}
+
+export function saveContextChoice(
+  businessId: string | null,
+  feature: TwinContextFeature,
+  useStress: boolean,
+) {
+  if (typeof window === "undefined" || !businessId) return;
+  try {
+    const prev = readContextMap();
+    const base: ContextMap = prev.businessId === businessId ? prev : {};
+    window.sessionStorage.setItem(
+      CONTEXT_KEY,
+      JSON.stringify({ ...base, businessId, [feature]: useStress }),
+    );
+  } catch {
+    /* storage unavailable — the choice simply stays in memory */
+  }
+}
+
 export type AskTurn = { question: string; answer: string; usedStressScenario: boolean };
+
 
 export function saveAskConversation(businessId: string | null, turns: AskTurn[]) {
   if (typeof window === "undefined" || !businessId) return;
@@ -85,6 +140,8 @@ export function clearTwinSessionState() {
   try {
     window.sessionStorage.removeItem(KEY);
     window.sessionStorage.removeItem(CHAT_KEY);
+    window.sessionStorage.removeItem(CONTEXT_KEY);
+
   } catch {
     /* ignore */
   }

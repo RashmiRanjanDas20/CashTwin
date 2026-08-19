@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -25,7 +25,12 @@ import {
   type DecisionParamKey,
   type DecisionParams,
 } from "@/lib/twin/decisions";
-import { readStressScenario } from "@/lib/twin/stress-store";
+import {
+  isStressScenarioActive,
+  readContextChoice,
+  readStressScenario,
+  saveContextChoice,
+} from "@/lib/twin/stress-store";
 import { requireAccessToken } from "@/lib/supabase-session";
 
 export const Route = createFileRoute("/_authenticated/options")({
@@ -149,11 +154,21 @@ function Decisions() {
 
   const twinInput = inputQuery.data;
   const stressScenario = useMemo(() => readStressScenario(businessId), [businessId]);
-  const hasStress =
-    !!stressScenario &&
-    (stressScenario.paymentDelayDays !== 0 ||
-      stressScenario.revenueShockPercent !== 0 ||
-      stressScenario.expenseShockPercent !== 0);
+  const hasStress = isStressScenarioActive(stressScenario);
+
+  // Restore this feature's own context choice (Decisions only).
+  useEffect(() => {
+    setUseStress(hasStress && readContextChoice(businessId, "decisions"));
+  }, [businessId, hasStress]);
+
+  const toggleContext = () => {
+    setUseStress((v) => {
+      const next = !v;
+      saveContextChoice(businessId, "decisions", next);
+      return next;
+    });
+  };
+
 
   // Pure, in-memory evaluation. Nothing is written: exploring an option never
   // touches invoices, receivables, expenses, payments or starting cash.
@@ -187,9 +202,10 @@ function Decisions() {
         description="Planning options built from your confirmed data, the digital twin and the current forecast. Exploring an option never changes a financial record."
         actions={
           hasStress ? (
-            <Button variant={useStress ? "default" : "outline"} size="sm" onClick={() => setUseStress((v) => !v)}>
-              {useStress ? "Using stress scenario" : "Use stress scenario"}
+            <Button variant={useStress ? "default" : "outline"} size="sm" onClick={toggleContext}>
+              {useStress ? "Use Baseline Scenario" : "Use Stress Lab Scenario"}
             </Button>
+
           ) : null
         }
       />
