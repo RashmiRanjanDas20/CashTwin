@@ -154,11 +154,21 @@ function Decisions() {
 
   const twinInput = inputQuery.data;
   const stressScenario = useMemo(() => readStressScenario(businessId), [businessId]);
-  const hasStress =
-    !!stressScenario &&
-    (stressScenario.paymentDelayDays !== 0 ||
-      stressScenario.revenueShockPercent !== 0 ||
-      stressScenario.expenseShockPercent !== 0);
+  const hasStress = isStressScenarioActive(stressScenario);
+
+  // Restore this feature's own context choice (Decisions only).
+  useEffect(() => {
+    setUseStress(hasStress && readContextChoice(businessId, "decisions"));
+  }, [businessId, hasStress]);
+
+  const toggleContext = () => {
+    setUseStress((v) => {
+      const next = !v;
+      saveContextChoice(businessId, "decisions", next);
+      return next;
+    });
+  };
+
 
   // Pure, in-memory evaluation. Nothing is written: exploring an option never
   // touches invoices, receivables, expenses, payments or starting cash.
