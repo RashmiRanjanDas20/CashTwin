@@ -197,7 +197,7 @@ function Ask() {
                         </Badge>
                       )}
                     </div>
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed">{turn.answer}</p>
+                    <MarkdownText>{turn.answer}</MarkdownText>
                   </div>
                 </div>
               ))}
