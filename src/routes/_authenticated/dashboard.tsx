@@ -67,7 +67,7 @@ function levelVariant(level: Level): "secondary" | "outline" | "destructive" {
 type ActivityItem = { id: string; date: string; label: string; detail: string; amount: number };
 
 function Dashboard() {
-  const { twin, businessId, isPending, isError } = useActiveTwin();
+  const { twin, businessId, isPending, isError, retry, isRetrying } = useActiveTwin();
   const fetchProfile = useServerFn(getBusinessProfile);
   const fetchRecords = useServerFn(listBusinessRecords);
   const [horizon, setHorizon] = useState<string | null>(null);
@@ -166,9 +166,14 @@ function Dashboard() {
       />
 
       {isError ? (
-        <Card className="mb-6">
-          <CardContent className="p-5 text-sm text-destructive">
-            Your dashboard could not be calculated for this workspace.
+        <Card className="mb-6 border-destructive/40">
+          <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-destructive">
+              Unable to load your financial data. No figures are shown until the real data loads.
+            </p>
+            <Button size="sm" variant="outline" onClick={retry} disabled={isRetrying}>
+              {isRetrying ? "Retrying…" : "Retry"}
+            </Button>
           </CardContent>
         </Card>
       ) : null}
