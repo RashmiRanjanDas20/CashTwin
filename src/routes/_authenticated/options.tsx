@@ -202,9 +202,10 @@ function Decisions() {
         description="Planning options built from your confirmed data, the digital twin and the current forecast. Exploring an option never changes a financial record."
         actions={
           hasStress ? (
-            <Button variant={useStress ? "default" : "outline"} size="sm" onClick={() => setUseStress((v) => !v)}>
-              {useStress ? "Using stress scenario" : "Use stress scenario"}
+            <Button variant={useStress ? "default" : "outline"} size="sm" onClick={toggleContext}>
+              {useStress ? "Use Baseline Scenario" : "Use Stress Lab Scenario"}
             </Button>
+
           ) : null
         }
       />
