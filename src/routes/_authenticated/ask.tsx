@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MarkdownText } from "@/components/common/MarkdownText";
 import { useActiveTwin } from "@/hooks/useActiveTwin";
 import { askCashTwin } from "@/lib/ask.functions";
 import {
