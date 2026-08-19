@@ -25,7 +25,12 @@ import {
   type DecisionParamKey,
   type DecisionParams,
 } from "@/lib/twin/decisions";
-import { readStressScenario } from "@/lib/twin/stress-store";
+import {
+  isStressScenarioActive,
+  readContextChoice,
+  readStressScenario,
+  saveContextChoice,
+} from "@/lib/twin/stress-store";
 import { requireAccessToken } from "@/lib/supabase-session";
 
 export const Route = createFileRoute("/_authenticated/options")({
