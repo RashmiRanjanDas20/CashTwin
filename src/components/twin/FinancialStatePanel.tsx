@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatCard } from "@/components/common/StatCard";
 import { getDigitalTwin, setOpeningCash } from "@/lib/twin.functions";
+import { requireAccessToken } from "@/lib/supabase-session";
 
 function inr(value: number, currency = "INR") {
   return new Intl.NumberFormat("en-IN", {
@@ -49,11 +50,14 @@ export function FinancialStatePanel({
 
   const twinQuery = useQuery({
     queryKey: ["digital-twin", businessId],
-    queryFn: () => {
+    queryFn: async () => {
       if (!businessId) throw new Error("Workspace not ready yet.");
+      await requireAccessToken();
       return fetchTwin({ data: { businessId, horizonDays: 90 } });
     },
     enabled: !!businessId,
+    retry: 2,
+    retryDelay: (attempt: number) => Math.min(1_000 * 2 ** attempt, 4_000),
   });
 
   // Never render a state computed for a workspace we have already left.

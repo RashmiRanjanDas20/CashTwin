@@ -28,6 +28,7 @@ import { formatDate, inr } from "@/lib/format";
 import { analyzeForecastRisk, type Level } from "@/lib/twin/risk";
 import { getBusinessProfile } from "@/lib/profile.functions";
 import { listBusinessRecords } from "@/lib/records.functions";
+import { requireAccessToken } from "@/lib/supabase-session";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -73,20 +74,26 @@ function Dashboard() {
 
   const profile = useQuery({
     queryKey: ["business-profile", businessId],
-    queryFn: () => {
+    queryFn: async () => {
       if (!businessId) throw new Error("Workspace not ready yet.");
+      await requireAccessToken();
       return fetchProfile({ data: { businessId } });
     },
     enabled: !!businessId,
+    retry: 2,
+    retryDelay: (attempt: number) => Math.min(1_000 * 2 ** attempt, 4_000),
   });
 
   const records = useQuery({
     queryKey: ["business-records", businessId],
-    queryFn: () => {
+    queryFn: async () => {
       if (!businessId) throw new Error("Workspace not ready yet.");
+      await requireAccessToken();
       return fetchRecords({ data: { businessId } });
     },
     enabled: !!businessId,
+    retry: 2,
+    retryDelay: (attempt: number) => Math.min(1_000 * 2 ** attempt, 4_000),
   });
 
   // The saved Settings horizon is the default view; the tabs override it locally.

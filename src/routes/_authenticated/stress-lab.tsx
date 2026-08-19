@@ -21,6 +21,7 @@ import type { TwinScenario } from "@/lib/twin/engine";
 import { RESILIENCE_DISCLAIMER, type Level } from "@/lib/twin/risk";
 import { buildScenarioComparison } from "@/lib/twin/scenario";
 import { readStressScenario, saveStressScenario } from "@/lib/twin/stress-store";
+import { requireAccessToken } from "@/lib/supabase-session";
 
 export const Route = createFileRoute("/_authenticated/stress-lab")({
   head: () => ({
@@ -107,8 +108,7 @@ function StressLab() {
   const inputQuery = useQuery({
     queryKey: ["twin-input", businessId],
     queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) throw new Error("Not signed in.");
+      await requireAccessToken();
       return fetchInput({ data: { businessId: businessId!, horizonDays: 90 } });
     },
     enabled: !!businessId,

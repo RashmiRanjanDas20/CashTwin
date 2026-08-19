@@ -54,6 +54,7 @@ import { SHEET_NAMES, emptyByDataset } from "@/lib/import/workbook";
 import { FinancialStatePanel } from "@/components/twin/FinancialStatePanel";
 import { commitImport, getSummary, getWorkspace, removeImportBatch } from "@/lib/import.functions";
 import {
+import { requireAccessToken } from "@/lib/supabase-session";
   deleteBusinessRecord,
   listBusinessRecords,
   saveBusinessRecord,
@@ -172,11 +173,10 @@ function FinancialData() {
     queryKey: ["workspace"],
     queryFn: async () => {
       // Guard against a tokenless call while the session is gone/being restored.
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) throw new Error("Not signed in.");
+      await requireAccessToken();
       return fetchWorkspace();
     },
-    retry: false,
+    retry: 2,
   });
 
   const businessId = workspace.data?.real.id ?? null;
@@ -184,20 +184,26 @@ function FinancialData() {
 
   const summary = useQuery({
     queryKey: ["summary", businessId],
-    queryFn: () => {
+    queryFn: async () => {
       if (!businessId) throw new Error("Workspace not ready yet.");
+      await requireAccessToken();
       return fetchSummary({ data: { businessId } });
     },
     enabled: !!businessId,
+    retry: 2,
+    retryDelay: (attempt: number) => Math.min(1_000 * 2 ** attempt, 4_000),
   });
 
   const recordsQuery = useQuery({
     queryKey: ["records", businessId],
-    queryFn: () => {
+    queryFn: async () => {
       if (!businessId) throw new Error("Workspace not ready yet.");
+      await requireAccessToken();
       return fetchRecords({ data: { businessId } });
     },
     enabled: !!businessId,
+    retry: 2,
+    retryDelay: (attempt: number) => Math.min(1_000 * 2 ** attempt, 4_000),
   });
 
   const activeSummary = summary.data?.businessId === businessId ? summary.data : undefined;
