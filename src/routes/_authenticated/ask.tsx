@@ -18,9 +18,12 @@ import { useActiveTwin } from "@/hooks/useActiveTwin";
 import { askCashTwin } from "@/lib/ask.functions";
 import {
   clearAskConversation,
+  isStressScenarioActive,
   readAskConversation,
+  readContextChoice,
   readStressScenario,
   saveAskConversation,
+  saveContextChoice,
 } from "@/lib/twin/stress-store";
 import {
   AlertDialog,
